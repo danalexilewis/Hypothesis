@@ -410,7 +410,7 @@ main.wrap {
   margin-top: 24px;
 }
 .page-block {
-  scroll-margin-top: 24px;
+  scroll-margin-top: 64px;
   padding-bottom: 32px;
 }
 .page-block + .page-block {
@@ -748,24 +748,6 @@ main.wrap {
 .reader .page-block:last-child {
   min-height: calc(100dvh - 90px);
 }
-.wrap .saver h2:not(:first-child) {
-  margin-top: 18px;
-}
-.saver.selecting {
-  border-color: var(--teal);
-}
-.wrap .citation {
-  color: #125e50;
-}
-@media (max-width: 720px) {
-  .reader .saver:not(.selecting) {
-    position: static;
-  }
-  .wrap .reader .page-block {
-    scroll-margin-top: 16px;
-  }
-}
-
 .study .trail {
   position: sticky;
   top: 0;
@@ -773,17 +755,24 @@ main.wrap {
   background: var(--paper);
   padding-block: 4px;
 }
-.study .page-block {
-  scroll-margin-top: 64px;
+.reading ::highlight(passage) {
+  background-color: var(--gold);
+  color: var(--ink);
+}
+.resume progress::-webkit-progress-value {
+  background: var(--teal);
+}
+.resume progress::-webkit-progress-bar {
+  background: #cdd8cf;
+}
+.page-block mark {
+  scroll-margin-block: 80px;
 }
 .study .saver {
   top: 64px;
   max-height: calc(100dvh - 88px);
 }
 @media (max-width: 720px) {
-  .study .reader .page-block {
-    scroll-margin-top: 64px;
-  }
   .study .saver.selecting {
     top: auto;
     max-height: 55dvh;

@@ -23,7 +23,7 @@ describe('research workflow', () => {
     expect(sourceLink('review', quote)).toBe('/references/set/curves?quote=q_2&project=review#page-2')
   })
   it('preserves exact punctuation, existing citations and literal bracketed text', () => {
-    const saved = 'See [1]. <Cite id="q_2" /> <Cite id="gone" />'
+    const saved = 'See [1] and ⟦1⟧. <Cite id="q_2" /> <Cite id="gone" />'
     expect(documentText(editText(saved, [quote]), [quote])).toBe(saved)
     const inserted = insertQuote('A [1] gap.', quote, 1, 6, 9)
     expect(documentText(inserted.text, [quote])).toBe('A [1] “The curves meet.”<Cite id="q_2" />.')

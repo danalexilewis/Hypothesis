@@ -88,6 +88,17 @@ export function QuoteSaver({
     document.addEventListener('selectionchange', capture)
     return () => document.removeEventListener('selectionchange', capture)
   }, [busy])
+  // Keep the passage visible when focus moves to the project picker.
+  useEffect(() => {
+    if (!selection || !CSS.highlights) return
+    const selected = window.getSelection()
+    if (!selected?.rangeCount || !reading.current?.contains(selected.anchorNode)) return
+    CSS.highlights.set('passage', new Highlight(selected.getRangeAt(0).cloneRange()))
+    return () => {
+      CSS.highlights.delete('passage')
+    }
+  }, [selection])
+
   async function save() {
     if (!selection || busy) return
     setBusy(true)
@@ -176,19 +187,24 @@ export function QuoteSaver({
           </>
         ) : (
           <>
-            {source && project && (
+            {source && project ? (
               <>
-                <h2>Cited on page {source}</h2>
-                <Link className="action" href={'/projects/' + project}>
-                  <Icon name="left" /> Back to draft
-                </Link>
+                <h2>
+                  <Icon name="check" /> Source · Page {source}
+                </h2>
+                <p>
+                  The highlighted passage matches the quote saved in{' '}
+                  {choices.find((p) => p.slug === project)?.title ?? project}.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>
+                  <Icon name="quote" /> Save a quote
+                </h2>
+                <p>Select text on a single page to save it to a project.</p>
               </>
             )}
-            <h2>
-              <Icon name="quote" />
-              Save a quote
-            </h2>
-            <p>Select text on a single page to save it to a project.</p>
           </>
         )}
         {error && (

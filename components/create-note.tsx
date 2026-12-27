@@ -34,14 +34,30 @@ export function CreateNote() {
       }}
     >
       <p>
-        <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Note title" aria-label="Note title" />
+        <input
+          required
+          className="field"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Note title"
+          aria-label="Note title"
+        />
       </p>
       <p>
-        <textarea className="field" value={body} onChange={(event) => setBody(event.target.value)} aria-label="Note" />
+        <label>
+          Note (required)
+          <textarea
+            required
+            className="field"
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            aria-label="Note"
+          />
+        </label>
       </p>
       <div className="row">
         <button type="submit">Save note</button>
-        {message ? <span className="hypothesis-meta">{message}</span> : null}
+        {message ? <span className="meta">{message}</span> : null}
       </div>
     </form>
   )

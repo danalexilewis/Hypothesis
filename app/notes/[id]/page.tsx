@@ -21,7 +21,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   const title = typeof parsed?.data.title === 'string' ? parsed.data.title : id
 
   return (
-    <main className="hypothesis-main">
+    <main className="wrap narrow">
       <h1>{title}</h1>
       {(parsed?.body ?? raw).split(/\n\n+/).map((paragraph, index) => (
         <p key={index}>{paragraph}</p>

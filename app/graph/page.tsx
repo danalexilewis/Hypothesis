@@ -11,9 +11,9 @@ export default async function GraphPage() {
   const edges = graph.isOk() ? graph.value.edges : []
 
   return (
-    <main className="hypothesis-main">
+    <main className="wrap">
       <h1>Graph</h1>
-      <p className="hypothesis-meta">
+      <p className="meta">
         {nodes.length} nodes · {edges.length} edges. Columns stay in title order.
       </p>
       <div className="graph">
@@ -22,12 +22,12 @@ export default async function GraphPage() {
           return (
             <section key={kind}>
               <h2>{kind}</h2>
-              {column.length === 0 ? <p className="hypothesis-meta">None</p> : null}
+              {column.length === 0 ? <p className="meta">None</p> : null}
               <ul>
                 {column.map((node) => (
                   <li key={node.id}>
                     {node.href ? <Link href={node.href}>{node.title}</Link> : node.title}
-                    <div className="hypothesis-meta">
+                    <div className="meta">
                       {edges.filter((edge) => edge.from === node.id || edge.to === node.id).length} links
                     </div>
                   </li>

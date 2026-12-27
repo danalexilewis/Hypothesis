@@ -11,9 +11,9 @@ export default async function NotesPage() {
   const notes = await listNotes()
 
   return (
-    <main className="hypothesis-main">
+    <main className="wrap narrow">
       <h1>Notes</h1>
-      <p className="hypothesis-meta">Search includes your notes alongside published studies.</p>
+      <p className="meta">Search includes your notes alongside published papers.</p>
       <CreateNote />
       {notes.length === 0 ? <p>No notes yet.</p> : null}
       <ul>

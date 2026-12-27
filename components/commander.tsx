@@ -1,5 +1,6 @@
 'use client'
 
+import { resultSnippet, resultUrl } from './passages'
 import { Command } from 'cmdk'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -11,6 +12,7 @@ interface Hit {
   href: string
   snippet: string
   collection: string
+  page: number | null
 }
 
 export function Commander() {
@@ -21,6 +23,7 @@ export function Commander() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false)
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setOpen((value) => !value)
@@ -35,13 +38,19 @@ export function Commander() {
       setHits([])
       return
     }
+    const controller = new AbortController()
     const handle = setTimeout(() => {
-      void fetch(`${base}/api/search?q=${encodeURIComponent(query)}&limit=8`)
+      void fetch(`${base}/api/search?q=${encodeURIComponent(query)}&limit=8`, { signal: controller.signal })
         .then((response) => response.json())
         .then((body: { hits?: Hit[] }) => setHits(body.hits ?? []))
-        .catch(() => setHits([]))
+        .catch(() => {
+          if (!controller.signal.aborted) setHits([])
+        })
     }, 180)
-    return () => clearTimeout(handle)
+    return () => {
+      controller.abort()
+      clearTimeout(handle)
+    }
   }, [open, query])
 
   if (!open) return null
@@ -58,21 +67,33 @@ export function Commander() {
           <Command.Input value={query} onValueChange={setQuery} placeholder="Search the library, or jump" autoFocus />
           <Command.List>
             <Command.Empty>No matches yet. Enter a word from a paper.</Command.Empty>
+            {query.trim() && (
+              <Command.Item
+                value={query + ' search library'}
+                onSelect={() => go('/?q=' + encodeURIComponent(query.trim()))}
+              >
+                Search for “{query.trim()}”
+              </Command.Item>
+            )}
             <Command.Group heading="Library">
               {hits.map((hit) => (
-                <Command.Item key={`${hit.href}-${hit.snippet.slice(0, 24)}`} value={`${hit.title} ${hit.snippet}`} onSelect={() => go(hit.href)}>
+                <Command.Item
+                  key={`${hit.href}-${hit.snippet.slice(0, 24)}`}
+                  value={`${hit.title} ${hit.snippet}`}
+                  onSelect={() => go(resultUrl(hit, query))}
+                >
                   <strong>{hit.title}</strong>
-                  <div className="hypothesis-meta">
-                    {hit.collection} — {hit.snippet.slice(0, 140)}
+                  <div className="meta">
+                    {hit.collection} — {resultSnippet(hit).slice(0, 140)}
                   </div>
                 </Command.Item>
               ))}
             </Command.Group>
             <Command.Group heading="Go">
               <Command.Item onSelect={() => go('/handbook/agents')}>Connect an agent</Command.Item>
-              <Command.Item onSelect={() => go('/')}>Search</Command.Item>
+              <Command.Item onSelect={() => go('/')}>Library</Command.Item>
               <Command.Item onSelect={() => go('/handbook')}>Handbook</Command.Item>
-              <Command.Item onSelect={() => go('/references')}>References</Command.Item>
+              <Command.Item onSelect={() => go('/notes')}>Notes</Command.Item>
               <Command.Item onSelect={() => go('/projects')}>Projects</Command.Item>
               <Command.Item onSelect={() => go('/graph')}>Graph</Command.Item>
               <Command.Item onSelect={() => go('/import')}>Import</Command.Item>

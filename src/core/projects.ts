@@ -25,10 +25,7 @@ export async function createProject(root: string, title: string): Promise<{ slug
   const document = path.join(directory, 'project.mdx')
   const existing = await readJson<ProjectFile | null>(path.join(directory, 'quotes.json'), null)
   if (!existing) {
-    await writeFile(
-      document,
-      `---\ntitle: ${yamlString(title)}\n---\n\nWrite the document here. Cite a saved quote with a Cite tag and its id.\n`,
-    )
+    await writeFile(document, `---\ntitle: ${yamlString(title)}\n---\n\n`)
     await writeJson(path.join(directory, 'quotes.json'), { quotes: [], hits: [] } satisfies ProjectFile)
   }
   return { slug, title }

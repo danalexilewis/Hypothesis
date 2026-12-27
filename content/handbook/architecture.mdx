@@ -1,19 +1,21 @@
 ---
 title: How the library is built
-description: Three local servers, one set of handlers, and the files they share.
+description: Local PDF conversion, search and the files they share.
 ---
 
-The page, the `lewis` command, and the agent tools call the same handlers. The page and the command can import and save. The agent tools on the network can only read.
+The page, the `hypothesis` command, and the agent tools call the same handlers. The page and the command can import and save. The agent tools on the network can only read.
 
-On this machine `lewis serve` listens on `127.0.0.1`:
+The desktop app includes PDF conversion, qmd and a read-only MCP service. Choose **Library → Open Papers Folder** to add published PDFs, then choose Import. **Library → Open Markdown Folder** takes you to the studies, notes and projects. Back up the whole Hypothesis Library folder. The app keeps its search index and credentials separately in its profile.
+
+For native installations, `hypothesis serve` listens on `127.0.0.1`:
 
 - port 3310 is the door Tailscale forwards to
 - port 3311 is the Next app
 - port 8787 is the MCP server
 
-Tailscale serves the path `/lewis` and strips that prefix. The app expects the prefix, so the door on 3310 puts it back. A request for `/mcp` is sent to 8787 instead. The bearer key for that server is `library/mcp-token`.
+With the optional publication flag, Tailscale serves the path `/hypothesis` and strips that prefix. The app expects the prefix, so the door on 3310 puts it back. A request for `/mcp` is sent to 8787 instead. The bearer key for that server is `library/mcp-token`.
 
-Studies, the handbook, notes, and projects are markdown under `content/`. The index, the import receipts, and the graph are JSON under `library/`. qmd indexes the markdown. The name of that index is `lewis`. Cmd-K and the search box use it. Shift-Cmd-K searches this handbook on its own.
+Studies, the handbook, notes, and projects are markdown under `content/`. The index, the import receipts, and the graph are JSON under `library/`. qmd indexes the markdown. The name of that index is `hypothesis`. Cmd-K and the search box use it. Ctrl-Shift-K or Cmd-Shift-K searches this handbook on its own.
 
 A PDF becomes a study only after the clinical gate and a check that every kept sentence is in the Poppler text of that page. The layout step may reorder columns. It may not add words. The receipt in `library/receipts.json` is the record of the decision, including a refusal.
 

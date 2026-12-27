@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/lewis'
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
 export function SaveHit({
   hit,
@@ -59,7 +59,7 @@ export function SaveHit({
       <button type="button" onClick={() => void save()}>
         Save to project
       </button>
-      {message ? <span className="lewis-meta">{message}</span> : null}
+      {message ? <span className="hypothesis-meta">{message}</span> : null}
     </div>
   )
 }

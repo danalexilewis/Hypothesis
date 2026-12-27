@@ -4,7 +4,10 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import type { LayoutDocument } from './layout'
 
-const exec = promisify(execFile)
+const run = promisify(execFile)
+function exec(command: string, args: string[], options: { timeout: number; maxBuffer?: number; env?: NodeJS.ProcessEnv }) {
+  return run(command, args, { ...options, windowsHide: true })
+}
 
 export interface PdfInfo {
   title: string | null
@@ -61,12 +64,12 @@ export function layoutMethod(tool: string): string {
 }
 
 export function layoutPython(root: string): string {
-  return process.env.LEWIS_LAYOUT_PYTHON ?? path.join(root, 'tools', '.venv', 'bin', 'python')
+  return process.env.HYPOTHESIS_LAYOUT_PYTHON ?? path.join(root, 'tools', '.venv', 'bin', 'python')
 }
 
 export function layoutScript(root: string, tool: string = LAYOUT_TOOL): string {
   const name = tool === 'docling' ? 'layout_docling.py' : 'layout_pymupdf.py'
-  return path.join(root, 'tools', name)
+  return path.join(process.env.HYPOTHESIS_LAYOUT_DIR ?? path.join(root, 'tools'), name)
 }
 
 export async function runLayout(root: string, pdf: string, figureDir: string): Promise<LayoutDocument> {
@@ -78,7 +81,7 @@ export async function runLayout(root: string, pdf: string, figureDir: string): P
   } catch {
     throw new Error('The layout tool is not installed. Nothing was written.')
   }
-  const env = { ...process.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' }
+  const env: NodeJS.ProcessEnv = { ...process.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' }
   delete env.XAI_API_KEY
   const result = await exec(python, [script, pdf, '--figures', figureDir], {
     timeout: 600_000,
@@ -90,7 +93,7 @@ export async function runLayout(root: string, pdf: string, figureDir: string): P
 
 export async function which(command: string): Promise<string | null> {
   try {
-    const result = await exec('which', [command], { timeout: 5_000 })
+    const result = await exec(process.platform === 'win32' ? 'where.exe' : 'which', [command], { timeout: 5_000 })
     return result.stdout.trim() || null
   } catch {
     return null

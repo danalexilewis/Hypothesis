@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { StudyView } from '@/components/study-view'
-import { lewisClient } from '@/src/client'
+import { hypothesisClient } from '@/src/client'
 import { parseFrontmatter } from '@/src/core/frontmatter'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +15,7 @@ export default async function ReferencePage({
   const { id } = await params
   const query = await searchParams
   const referenceId = id.map(decodeURIComponent).join('/')
-  const client = lewisClient()
+  const client = hypothesisClient()
   const reference = await client.reference({ query: { id: referenceId } })
   if (reference.isErr()) notFound()
 
@@ -34,7 +34,7 @@ export default async function ReferencePage({
       : ''
 
   return (
-    <main className="lewis-main">
+    <main className="hypothesis-main">
       <StudyView
         id={reference.value.id}
         title={reference.value.title}

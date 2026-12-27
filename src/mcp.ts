@@ -1,8 +1,8 @@
-import { createServer } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { lewisReadDispatcher } from './client'
+import { hypothesisReadDispatcher } from './client'
 import { mcpTokenPath } from './core/paths'
 
 const tools = [
@@ -13,7 +13,7 @@ const tools = [
   },
   {
     name: 'search',
-    description: 'Search the lewis qmd index. Read-only.',
+    description: 'Search the hypothesis qmd index. Read-only.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -61,8 +61,8 @@ export async function ensureMcpToken(root: string): Promise<string> {
   try {
     const existing = (await readFile(file, 'utf8')).trim()
     if (existing) return existing
-  } catch {
-    // Create it below.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   const token = randomBytes(32).toString('hex')
   await mkdir(path.dirname(file), { recursive: true })
@@ -70,10 +70,19 @@ export async function ensureMcpToken(root: string): Promise<string> {
   return token
 }
 
-export async function startMcp(root: string, port: number): Promise<void> {
+export async function startMcp(root: string, port: number): Promise<Server> {
   const token = await ensureMcpToken(root)
-  const dispatcher = lewisReadDispatcher(root)
+  const dispatcher = hypothesisReadDispatcher(root)
   const server = createServer((request, response) => {
+    // Local agents use bearer authentication. Never accept requests from web pages.
+    if (request.headers.origin || !/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(request.headers.host ?? '')) {
+      response.writeHead(403).end()
+      return
+    }
+    if (request.url !== '/mcp' && request.url !== '/') {
+      response.writeHead(404).end()
+      return
+    }
     if (request.method === 'GET') {
       response.writeHead(405, { 'content-type': 'application/json', allow: 'POST' })
       response.end(JSON.stringify({ message: 'POST a JSON-RPC body. GET is not a stream.' }))
@@ -90,8 +99,17 @@ export async function startMcp(root: string, port: number): Promise<void> {
       return
     }
     const chunks: Buffer[] = []
-    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    let size = 0
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > 1024 * 1024) {
+        if (!response.writableEnded) response.writeHead(413).end()
+        return
+      }
+      chunks.push(chunk)
+    })
     request.on('end', () => {
+      if (response.writableEnded) return
       void answer(Buffer.concat(chunks).toString('utf8'), dispatcher).then((body) => {
         if (body == null) {
           response.writeHead(202)
@@ -100,6 +118,8 @@ export async function startMcp(root: string, port: number): Promise<void> {
         }
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify(body))
+      }).catch(() => {
+        response.writeHead(500).end()
       })
     })
   })
@@ -110,6 +130,7 @@ export async function startMcp(root: string, port: number): Promise<void> {
       resolve()
     })
   })
+  return server
 }
 
 function bearerOk(header: string | undefined, token: string): boolean {
@@ -121,13 +142,16 @@ function bearerOk(header: string | undefined, token: string): boolean {
 
 async function answer(
   raw: string,
-  dispatcher: ReturnType<typeof lewisReadDispatcher>,
+  dispatcher: ReturnType<typeof hypothesisReadDispatcher>,
 ): Promise<Record<string, unknown> | null> {
   let message: { jsonrpc?: string; id?: unknown; method?: string; params?: unknown }
   try {
     message = JSON.parse(raw) as typeof message
   } catch {
     return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }
+  }
+  if (!message || typeof message !== 'object' || Array.isArray(message)) {
+    return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } }
   }
   const id = message.id
   if (id === undefined) return null
@@ -138,7 +162,7 @@ async function answer(
       result: {
         protocolVersion: '2025-03-26',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'lewis', version: '1.0.0' },
+        serverInfo: { name: 'hypothesis', version: '1.0.0' },
       },
     }
   }

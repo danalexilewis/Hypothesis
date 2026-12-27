@@ -1,0 +1,89 @@
+[
+  {
+    "file": "arxiv-hp-curves-2026.pdf",
+    "pages": 18,
+    "sha256": "99ede4e4991f7ea35ad443ca9771395b5d10e9c9dc31d84e54054d0bc44c62e8"
+  },
+  {
+    "file": "arxiv-hpt-setpoint-2023.pdf",
+    "pages": 15,
+    "sha256": "c833940006cbdc6101a2259d504c655bcda96ec406128d0dd6446e6769367531"
+  },
+  {
+    "file": "arxiv-ifac-thyroid-2026.pdf",
+    "pages": 8,
+    "sha256": "274c2474bcfaeb19b28ab9d2da4825d0140e9852adc7ee8a55944f248466993b"
+  },
+  {
+    "file": "ata-clinthy-2004.pdf",
+    "pages": 24,
+    "sha256": "1a5328ec3fb9c33b43da217294e5da0042cf5b5ebeaff90d0254a9edc545b1bc"
+  },
+  {
+    "file": "ata-clinthy-2013.pdf",
+    "pages": 23,
+    "sha256": "6ebc20d489bfedbd63885f0fbd14fb7a5725548ccbac05066cfe9644eba9797b"
+  },
+  {
+    "file": "frontiers-asymmetric-graves-2020.pdf",
+    "pages": 5,
+    "sha256": "105c68515c0b37ad627b502bf039b389a2808bbb9db60466db6dbab29a6cc2a2"
+  },
+  {
+    "file": "mdpi-thyroid-eye-2024.pdf",
+    "pages": 32,
+    "sha256": "044cb842c2c501fefdd53720a729162857a16ee4c6203df3aa4221e83f2fba55"
+  },
+  {
+    "file": "plos-tao-2017.pdf",
+    "pages": 16,
+    "sha256": "6c5d8b888e4c123768326fbf54a7158d273cf14886d794295d849ba6b19f40ca"
+  },
+  {
+    "file": "scielo-hypothy-guidelines-2013.pdf",
+    "pages": 34,
+    "sha256": "3ee457ce8aba952df32d75296ff9e448a6ad9e645d6a2d41ed6b01c9fd62b392"
+  },
+  {
+    "file": "frontiers-allostasis-2017.pdf",
+    "pages": 28,
+    "sha256": "46975c0c5485e4e8698529bc054774ba66bc695bcce55375806e8bb243f4addb",
+    "url": "https://www.frontiersin.org/journals/endocrinology/articles/10.3389/fendo.2017.00163/pdf"
+  },
+  {
+    "file": "frontiers-axis-2015.pdf",
+    "pages": 17,
+    "sha256": "530673325b3d62f024f3425cbb1dd9008a4c9833e892f8bf42ae73002e3642fa",
+    "url": "https://www.frontiersin.org/journals/endocrinology/articles/10.3389/fendo.2015.00177/pdf"
+  },
+  {
+    "file": "frontiers-levothyroxine-2022.pdf",
+    "pages": 7,
+    "sha256": "d866441f4fdf0d6bf189a20ce2d65deb58949b9beb9151f9cd0b5da57843b741",
+    "url": "https://www.frontiersin.org/journals/endocrinology/articles/10.3389/fendo.2022.1054983/pdf"
+  },
+  {
+    "file": "plos-homeostasis-2017.pdf",
+    "pages": 15,
+    "sha256": "4d00db49c5b055e4ecce6c1f1b87287767b5830f1a4b6a3598b24550584e82f4",
+    "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0187232&type=printable"
+  },
+  {
+    "file": "plos-iodine-2017.pdf",
+    "pages": 24,
+    "sha256": "c071db37453ce37dc8dde5f209f45e79fb7275dbd1a6e2f917eff54dd031b643",
+    "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0173722&type=printable"
+  },
+  {
+    "file": "plos-probiotics-2024.pdf",
+    "pages": 15,
+    "sha256": "7ba816479d926366f06b7cf68f2a2b2dcb0758bc01bd9869808997916c8bd5b1",
+    "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0296733&type=printable"
+  },
+  {
+    "file": "plos-subclinical-2022.pdf",
+    "pages": 22,
+    "sha256": "98fc90a7b6e7ccae9bff97c7fc126c25f11abc8c5253e22760fd86bbe1137c3a",
+    "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0268070&type=printable"
+  }
+]

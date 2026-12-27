@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/lewis'
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
 export function CreateProject() {
   const router = useRouter()
@@ -35,7 +35,7 @@ export function CreateProject() {
     >
       <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New project" aria-label="Project title" />
       <button type="submit">Create</button>
-      {message ? <span className="lewis-meta">{message}</span> : null}
+      {message ? <span className="hypothesis-meta">{message}</span> : null}
     </form>
   )
 }

@@ -4,8 +4,8 @@ import { Shell } from '@/components/shell'
 import './globals.css'
 
 export const metadata = {
-  title: 'Lewis',
-  description: 'David Lewis — endocrinology research library',
+  title: 'Hypothesis',
+  description: 'Local research library for published studies',
 }
 
 export default function Layout({ children }: { children: ReactNode }) {

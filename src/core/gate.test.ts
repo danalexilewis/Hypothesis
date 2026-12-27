@@ -9,7 +9,7 @@ describe('clinical gate', () => {
   })
 
   it('refuses a clinic letter and does not call it a study', () => {
-    const text = 'Clinic letter\nPatient: Ann Example\nNHS number: 485 777 3456\nDate of birth: 1 January 1980'
+    const text = 'Clinic letter\nPatient: Test Fixture\nNHS number: 000 000 0000\nDate of birth: [redacted]'
     const findings = clinicalFindings(text)
     expect(findings.map((finding) => finding.rule)).toContain('nhs-number')
     expect(findings.map((finding) => finding.rule)).toContain('clinic-letter')

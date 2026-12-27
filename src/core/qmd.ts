@@ -2,13 +2,13 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { handbookDir, lewisRoot, notesDir, projectsDir, referencesDir } from './paths'
+import { handbookDir, hypothesisRoot, notesDir, projectsDir, referencesDir } from './paths'
 import type { IndexStatus } from './types'
 
 const exec = promisify(execFile)
 
 function qmdBin(): string {
-  const local = path.join(lewisRoot(), 'node_modules', '.bin', 'qmd')
+  const local = path.join(hypothesisRoot(), 'node_modules', '.bin', 'qmd')
   if (existsSync(local)) return local
   const home = process.env.HOME
   if (home) {
@@ -16,6 +16,13 @@ function qmdBin(): string {
     if (existsSync(user)) return user
   }
   return 'qmd'
+}
+
+// An exported app ships the qmd JavaScript entry point and the Node runtime.
+// Pass arguments directly so Windows never needs a shell or an npm shim.
+function runQmd(args: string[], options: { timeout: number; maxBuffer?: number }) {
+  const entry = process.env.HYPOTHESIS_QMD_CLI
+  return exec(entry ? process.execPath : qmdBin(), entry ? [entry, ...args] : args, { ...options, windowsHide: true })
 }
 
 export interface QmdHit {
@@ -30,7 +37,7 @@ export interface QmdHit {
 
 export async function qmdAvailable(): Promise<boolean> {
   try {
-    await exec(qmdBin(), ['--version'], { timeout: 15_000 })
+    await runQmd(['--version'], { timeout: 15_000 })
     return true
   } catch {
     return false
@@ -46,16 +53,16 @@ export async function ensureCollections(root: string): Promise<void> {
     [notesDir(root), 'notes'],
     [projectsDir(root), 'projects'],
   ]
-  const listed = await exec(qmdBin(), ['--index', 'lewis', 'collection', 'list'], { timeout: 30_000 })
+  const listed = await runQmd(['--index', 'hypothesis', 'collection', 'list'], { timeout: 30_000 })
     .then((result) => result.stdout)
     .catch(() => '')
   for (const [directory, name] of collections) {
     const section = listed.split(/\n(?=\S)/).find((block) => block.startsWith(`${name} `)) ?? ''
     if (section.includes(COLLECTION_MASK)) continue
     if (section) {
-      await exec(qmdBin(), ['--index', 'lewis', 'collection', 'remove', name], { timeout: 30_000 }).catch(() => undefined)
+      await runQmd(['--index', 'hypothesis', 'collection', 'remove', name], { timeout: 30_000 }).catch(() => undefined)
     }
-    await exec(qmdBin(), ['--index', 'lewis', 'collection', 'add', directory, '--name', name, '--mask', COLLECTION_MASK], {
+    await runQmd(['--index', 'hypothesis', 'collection', 'add', directory, '--name', name, '--mask', COLLECTION_MASK], {
       timeout: 60_000,
     })
   }
@@ -63,11 +70,11 @@ export async function ensureCollections(root: string): Promise<void> {
 
 export async function qmdUpdate(root: string): Promise<void> {
   await ensureCollections(root)
-  await exec(qmdBin(), ['--index', 'lewis', 'update'], { timeout: 180_000 })
+  await runQmd(['--index', 'hypothesis', 'update'], { timeout: 180_000 })
 }
 
 export async function qmdSearch(query: string, limit: number): Promise<QmdHit[]> {
-  const result = await exec(qmdBin(), ['--index', 'lewis', 'search', query, '--json', '-n', String(limit)], {
+  const result = await runQmd(['--index', 'hypothesis', 'search', query, '--json', '-n', String(limit)], {
     timeout: 60_000,
     maxBuffer: 8 * 1024 * 1024,
   })
@@ -101,7 +108,7 @@ export function parseQmdJson(stdout: string): QmdHit[] {
 }
 
 function cleanPath(file: string): string {
-  return file.split('?')[0]?.split('#')[0] ?? file
+  return file.replace(/\\/g, '/').split(/[?#]/)[0]
 }
 
 function collectionFrom(file: string, record: Record<string, unknown>): string {
@@ -116,13 +123,13 @@ function collectionFrom(file: string, record: Record<string, unknown>): string {
 function hrefFor(collection: string, file: string, title: string): string {
   const base = file.split('/').pop()?.replace(/\.(md|mdx)$/, '') ?? title
   if (collection === 'references') {
-    const match = /content\/references\/(.+)\.md$/.exec(file)
+    const match = /(?:^|\/)references\/(.+)\.md$/.exec(file)
     return `/references/${match?.[1] ?? base}`
   }
   if (collection === 'handbook') return base === 'index' ? '/handbook' : `/handbook/${base}`
   if (collection === 'notes') return `/notes/${base}`
   if (collection === 'projects') {
-    const match = /content\/projects\/([^/]+)/.exec(file)
+    const match = /(?:^|\/)projects\/([^/]+)/.exec(file)
     return `/projects/${match?.[1] ?? base}`
   }
   return '/'

@@ -4,6 +4,7 @@ export interface ManifestDocument {
   sourceSha256: string
   version: number
   method: string
+  assemblyRevision?: number
   markdownPath: string
   title: string
   updatedAt: string
@@ -15,6 +16,7 @@ export interface Manifest {
 }
 
 export interface FailureRecord {
+  sourceSha256?: string
   id: string
   pdfPath: string
   reason: 'scan' | 'extractor_failed' | 'encrypted'
@@ -45,7 +47,7 @@ export interface IndexStatus {
   fingerprint: string | null
   documents: number
   engine: 'qmd'
-  index: 'lewis'
+  index: 'hypothesis'
   reason: 'import' | 'load' | 'manual' | null
   ok: boolean
   detail: string | null

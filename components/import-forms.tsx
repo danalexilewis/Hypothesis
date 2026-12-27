@@ -3,12 +3,24 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/lewis'
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
-export function ImportForms() {
+export function ImportForms({ inbox, canRepair }: { inbox: boolean; canRepair: boolean }) {
   const router = useRouter()
-  const [folder, setFolder] = useState('')
+  const [folder, setFolder] = useState(inbox ? '/papers' : '')
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await action()
+    } catch {
+      setMessage('The server stopped responding. Check the receipts before trying again.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function ingest() {
     setMessage('Importing…')
@@ -22,7 +34,9 @@ export function ImportForms() {
       setMessage(payload.message ?? 'Import failed.')
       return
     }
-    const counts = (payload.receipts ?? []).map((receipt) => receipt.decision).join(', ')
+    const totals = new Map<string, number>()
+    for (const { decision } of payload.receipts ?? []) totals.set(decision, (totals.get(decision) ?? 0) + 1)
+    const counts = [...totals].map(([decision, count]) => count + ' ' + decision).join(', ')
     setMessage(counts ? `Finished: ${counts}.` : 'Nothing to import.')
     router.refresh()
   }
@@ -46,24 +60,28 @@ export function ImportForms() {
         className="row"
         onSubmit={(event) => {
           event.preventDefault()
-          void ingest()
+          void run(ingest)
         }}
       >
-        <input
-          className="field"
-          value={folder}
-          onChange={(event) => setFolder(event.target.value)}
-          placeholder="/home/david/papers"
-          aria-label="Folder or PDF path"
-        />
-        <button type="submit">Import</button>
+        {!inbox && (
+          <input
+            className="field"
+            value={folder}
+            onChange={(event) => setFolder(event.target.value)}
+            placeholder="examples/pdfs"
+            aria-label="Folder or PDF path"
+          />
+        )}
+        <button type="submit" disabled={busy || !folder.trim()}>{inbox ? 'Import Papers folder' : 'Import'}</button>
       </form>
-      <p>
-        <button type="button" onClick={() => void repair()}>
-          Repair scans
-        </button>
-      </p>
-      {message ? <p className="lewis-meta">{message}</p> : null}
+      {canRepair && (
+        <p>
+          <button type="button" disabled={busy} onClick={() => void run(repair)}>
+            Repair scans
+          </button>
+        </p>
+      )}
+      {message ? <p role="status" className="hypothesis-meta">{message}</p> : null}
     </div>
   )
 }

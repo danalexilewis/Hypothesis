@@ -29,5 +29,5 @@ export async function generateMetadata({ params }: { params: Promise<{ slug?: st
   const { slug } = await params
   const page = handbookSource.getPage(slug)
   if (!page) return {}
-  return { title: `${page.data.title} — Lewis` }
+  return { title: `${page.data.title} — Hypothesis` }
 }

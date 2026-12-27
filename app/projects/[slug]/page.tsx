@@ -2,20 +2,20 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CitedDocument } from '@/components/cited-document'
 import { ProjectEditor } from '@/components/project-editor'
-import { lewisClient } from '@/src/client'
+import { hypothesisClient } from '@/src/client'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  const project = await lewisClient().project({ query: { slug } })
+  const project = await hypothesisClient().project({ query: { slug } })
   if (project.isErr()) notFound()
   const value = project.value
 
   return (
-    <main className="lewis-main">
+    <main className="hypothesis-main">
       <h1>{value.title}</h1>
-      <p className="lewis-meta">
+      <p className="hypothesis-meta">
         Citations use <code>{'<Cite id="q_..." />'}</code>. The appendix is generated from the quotes and saved hits.
       </p>
       <CitedDocument slug={value.slug} body={value.body} quotes={value.quotes} />
@@ -28,7 +28,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <h3>
             <Link href={`/references/${entry.referenceId}`}>{entry.title}</Link>
           </h3>
-          <p className="lewis-meta">
+          <p className="hypothesis-meta">
             {entry.consulted ? 'Consulted' : 'Quoted'}
             {entry.sha256 ? ` · sha256 ${entry.sha256.slice(0, 12)}` : ''}
           </p>

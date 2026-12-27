@@ -2,30 +2,30 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { lewisClient } from './client'
-import { lewisRoot } from './core/paths'
+import { hypothesisClient } from './client'
+import { hypothesisRoot } from './core/paths'
 import { startMcp } from './mcp'
 import { startProxy } from './prefix-proxy'
 
 const exec = promisify(execFile)
 
-const help = `lewis ingest <file-or-folder>
-lewis index
-lewis search <query>
-lewis repair
-lewis status
-lewis serve [--dev] [--no-publish]
+const help = `hypothesis ingest <file-or-folder>
+hypothesis index
+hypothesis search <query>
+hypothesis repair
+hypothesis status
+hypothesis serve [--dev] [--publish]
 
-serve listens on 127.0.0.1 only. The public bookmark is the Tailscale path /lewis.
+serve listens on 127.0.0.1 only. Use --publish to set up Tailscale Serve and Works.
 `
 
 async function main() {
   const [command, ...args] = process.argv.slice(2)
-  const root = lewisRoot()
-  const client = lewisClient(root)
+  const root = hypothesisRoot()
+  const client = hypothesisClient(root)
   if (command === 'ingest') {
     const target = args[0]
-    if (!target) throw new Error('Give lewis ingest a PDF or a folder.')
+    if (!target) throw new Error('Give hypothesis ingest a PDF or a folder.')
     const result = await client.ingest({ body: { path: path.resolve(target) } })
     if (result.isErr()) throw new Error(result.error.message)
     for (const receipt of result.value.receipts) {
@@ -41,7 +41,7 @@ async function main() {
   }
   if (command === 'search') {
     const query = args.join(' ').trim()
-    if (!query) throw new Error('Give lewis search a query.')
+    if (!query) throw new Error('Give hypothesis search a query.')
     const result = await client.search({ query: { q: query, limit: '10' } })
     if (result.isErr()) throw new Error(result.error.message)
     console.log(`Last indexed: ${result.value.index.lastIndexedAt ?? 'never'}`)
@@ -64,28 +64,28 @@ async function main() {
     return
   }
   if (command === 'serve') {
-    await serve(root, args.includes('--dev'), args.includes('--no-publish'))
+    await serve(root, args.includes('--dev'), args.includes('--publish') && !args.includes('--no-publish'))
     return
   }
   console.log(help)
   if (command && command !== 'help' && command !== '--help') process.exitCode = 1
 }
 
-async function serve(root: string, dev: boolean, noPublish: boolean) {
-  const nextPort = Number(process.env.LEWIS_NEXT_PORT ?? 3311)
-  const proxyPort = Number(process.env.LEWIS_PROXY_PORT ?? 3310)
-  const mcpPort = Number(process.env.LEWIS_MCP_PORT ?? 8787)
-  const prefix = process.env.LEWIS_BASE_PATH ?? '/lewis'
+async function serve(root: string, dev: boolean, shouldPublish: boolean) {
+  const nextPort = Number(process.env.HYPOTHESIS_NEXT_PORT ?? 3311)
+  const proxyPort = Number(process.env.HYPOTHESIS_PROXY_PORT ?? 3310)
+  const mcpPort = Number(process.env.HYPOTHESIS_MCP_PORT ?? 8787)
+  const prefix = process.env.HYPOTHESIS_BASE_PATH ?? '/hypothesis'
   if (!dev && !existsSync(path.join(root, '.next'))) {
-    throw new Error('Run npm run build before lewis serve. Pass --dev to use the development server.')
+    throw new Error('Run npm run build before hypothesis serve. Pass --dev to use the development server.')
   }
   const nextBin = path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next')
   const child = spawn(process.execPath, [nextBin, dev ? 'dev' : 'start', '-H', '127.0.0.1', '-p', String(nextPort)], {
     cwd: root,
     env: {
       ...process.env,
-      LEWIS_ROOT: root,
-      LEWIS_BASE_PATH: prefix,
+      HYPOTHESIS_ROOT: root,
+      HYPOTHESIS_BASE_PATH: prefix,
     },
     stdio: 'inherit',
   })
@@ -104,19 +104,18 @@ async function serve(root: string, dev: boolean, noPublish: boolean) {
     child.kill('SIGTERM')
     throw error
   }
-  console.log(`Lewis is on ${local}`)
-  if (!noPublish) await publish(prefix, proxyPort)
+  console.log(`Hypothesis is on ${local}`)
+  if (shouldPublish) await publish(prefix, proxyPort)
   child.on('exit', (code) => process.exit(code ?? 0))
   await new Promise(() => {})
 }
 
 async function publish(prefix: string, proxyPort: number) {
-  const host = await tailnetHost()
-  const publicUrl = `https://${host}${prefix}`
   try {
+    const host = await tailnetHost()
+    const publicUrl = `https://${host}${prefix}`
     await exec('tailscale', ['serve', '--bg', '--set-path', prefix, '--yes', `http://127.0.0.1:${proxyPort}`])
-    const works = existsSync('/home/dan/.local/bin/works') ? '/home/dan/.local/bin/works' : 'works'
-    await exec(works, ['publish', 'served', 'Lewis', publicUrl])
+    await exec('works', ['publish', 'served', 'Hypothesis', publicUrl])
     console.log(`Bookmark ${publicUrl}`)
     console.log('MCP is POST that host plus /mcp. The bearer key is library/mcp-token.')
   } catch (error) {
@@ -135,19 +134,15 @@ async function waitFor(url: string) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  throw new Error(`Lewis did not answer ${url}`)
+  throw new Error(`Hypothesis did not answer ${url}`)
 }
 
 async function tailnetHost(): Promise<string> {
-  try {
-    const { stdout } = await exec('tailscale', ['status', '--json'])
-    const parsed = JSON.parse(stdout) as { Self?: { DNSName?: string } }
-    const name = parsed.Self?.DNSName?.replace(/\.$/, '')
-    if (name) return name
-  } catch {
-    // Fall through to the known MagicDNS name.
-  }
-  return 'dan-lenovo-thinkpadx220.taild93340.ts.net'
+  const { stdout } = await exec('tailscale', ['status', '--json'])
+  const parsed = JSON.parse(stdout) as { Self?: { DNSName?: string } }
+  const name = parsed.Self?.DNSName?.replace(/\.$/, '')
+  if (!name) throw new Error('No MagicDNS host was found. Skipping publication.')
+  return name
 }
 
 main().catch((error: unknown) => {

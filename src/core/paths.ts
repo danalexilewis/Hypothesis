@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-export function lewisRoot(): string {
-  return process.env.LEWIS_ROOT ?? process.cwd()
+export function hypothesisRoot(): string {
+  return process.env.HYPOTHESIS_ROOT ?? process.cwd()
 }
 
 export function contentDir(root: string): string {
@@ -43,7 +43,7 @@ export function receiptsPath(root: string): string {
 }
 
 export function indexStatusPath(root: string): string {
-  return path.join(libraryDir(root), 'index-status.json')
+  return path.join(process.env.HYPOTHESIS_STATE_DIR ?? libraryDir(root), 'index-status.json')
 }
 
 export function graphPath(root: string): string {
@@ -51,7 +51,7 @@ export function graphPath(root: string): string {
 }
 
 export function mcpTokenPath(root: string): string {
-  return path.join(libraryDir(root), 'mcp-token')
+  return path.join(process.env.HYPOTHESIS_STATE_DIR ?? libraryDir(root), 'mcp-token')
 }
 
 export function sha256(bytes: Buffer | string): string {

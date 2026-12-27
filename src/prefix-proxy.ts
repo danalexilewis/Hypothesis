@@ -10,6 +10,13 @@ export function startProxy(options: { listen: number; nextPort: number; mcpPort:
       forward(request, response, options.mcpPort, url)
       return
     }
+    // Tailnet callers can read the library. Only a direct local client may mutate it.
+    const localHost = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(request.headers.host ?? '')
+    const forwarded = request.headers['x-forwarded-for'] || request.headers['tailscale-user-login']
+    if (request.method !== 'GET' && request.method !== 'HEAD' && (!localHost || forwarded)) {
+      response.writeHead(403).end('This action is available only on the local machine.')
+      return
+    }
     forward(request, response, options.nextPort, withPrefix(prefix, url))
   })
   return new Promise((resolve, reject) => {
@@ -48,7 +55,7 @@ function forward(request: IncomingMessage, response: ServerResponse, port: numbe
   )
   upstream.on('error', () => {
     if (!response.headersSent) response.writeHead(502, { 'content-type': 'text/plain' })
-    response.end('The Lewis server is not answering.')
+    response.end('The Hypothesis server is not answering.')
   })
   request.pipe(upstream)
 }

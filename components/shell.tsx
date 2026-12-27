@@ -15,9 +15,9 @@ const links = [
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
-      <header className="lewis-top">
+      <header className="hypothesis-top">
         <Link href="/">
-          <strong>Lewis</strong>
+          <strong>Hypothesis</strong>
         </Link>
         <nav>
           {links.map(([label, href]) => (

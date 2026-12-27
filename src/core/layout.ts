@@ -151,7 +151,10 @@ function clip(value: string | null | undefined): string | null {
  * Order may change. A line-break hyphen may be joined. A word that Poppler never saw is rejected.
  */
 export function textLayerContains(poppler: string, fragment: string): boolean {
-  const source = wordBag(poppler)
+  return containsWords(wordBag(poppler), fragment)
+}
+
+function containsWords(source: Set<string>, fragment: string): boolean {
   const needed = tokenize(fragment)
   if (needed.length === 0) return true
   return needed.every((word) => source.has(word))
@@ -166,7 +169,7 @@ export function publisherFragments(pageText: string): string[] {
     if (trimmed.startsWith('|')) {
       for (const row of trimmed.split('\n')) {
         if (isRule(row)) continue
-        for (const cell of row.split('|')) {
+        for (const cell of row.split(CELL_BOUNDARY)) {
           const value = cell.trim().replace(/\\\|/g, '|')
           if (value) fragments.push(value)
         }
@@ -180,8 +183,10 @@ export function publisherFragments(pageText: string): string[] {
   return fragments
 }
 
+const CELL_BOUNDARY = /(?<!\\)\|/
+
 function isRule(row: string): boolean {
-  const cells = row.split('|').map((cell) => cell.trim()).filter(Boolean)
+  const cells = row.split(CELL_BOUNDARY).map((cell) => cell.trim()).filter(Boolean)
   return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell))
 }
 
@@ -213,9 +218,9 @@ export function missesAgainstTextLayer(pages: AssembledPage[], poppler: Assemble
   const byNumber = new Map(poppler.map((page) => [page.number, page.text]))
   const misses: TextLayerMiss[] = []
   for (const page of pages) {
-    const source = byNumber.get(page.number) ?? ''
+    const source = wordBag(byNumber.get(page.number) ?? '')
     for (const fragment of publisherFragments(page.text)) {
-      if (!textLayerContains(source, fragment)) misses.push({ page: page.number, fragment: fragment.slice(0, 180) })
+      if (!containsWords(source, fragment)) misses.push({ page: page.number, fragment: fragment.slice(0, 180) })
     }
   }
   return misses
@@ -226,6 +231,7 @@ export function missesAgainstTextLayer(pages: AssembledPage[], poppler: Assemble
  * The scrambled text is recorded and is not replaced by a model.
  */
 export function retainTextLayer(page: string, poppler: string): { text: string; dropped: string[] } {
+  const source = wordBag(poppler)
   const markerAt = page.indexOf('<!-- furniture -->')
   const body = markerAt < 0 ? page : page.slice(0, markerAt)
   const furniture = markerAt < 0 ? '' : page.slice(markerAt + '<!-- furniture -->'.length).trim()
@@ -239,12 +245,12 @@ export function retainTextLayer(page: string, poppler: string): { text: string; 
       continue
     }
     if (trimmed.startsWith('|')) {
-      const table = filterTable(trimmed, poppler, dropped)
+      const table = filterTable(trimmed, source, dropped)
       if (table) kept.push(table)
       continue
     }
     const words = trimmed.replace(/^###\s+/, '')
-    if (!textLayerContains(poppler, words)) {
+    if (!containsWords(source, words)) {
       dropped.push(words.slice(0, 180))
       continue
     }
@@ -252,25 +258,25 @@ export function retainTextLayer(page: string, poppler: string): { text: string; 
   }
   let text = kept.join('\n\n')
   if (furniture) {
-    if (textLayerContains(poppler, furniture)) text = `${text}\n\n<!-- furniture -->\n\n${furniture}`.trim()
+    if (containsWords(source, furniture)) text = `${text}\n\n<!-- furniture -->\n\n${furniture}`.trim()
     else dropped.push(furniture.slice(0, 180))
   }
   return { text, dropped }
 }
 
-function filterTable(block: string, poppler: string, dropped: string[]): string {
+function filterTable(block: string, source: Set<string>, dropped: string[]): string {
   const lines = block.split('\n').map((line) => {
     if (isRule(line)) return line
-    const cells = line.split('|')
+    const cells = line.split(CELL_BOUNDARY)
     const next = cells.map((cell, index) => {
       if (index === 0 || index === cells.length - 1) return cell
       const value = cell.trim().replace(/\\\|/g, '|')
-      if (!value || textLayerContains(poppler, value)) return cell
+      if (!value || containsWords(source, value)) return cell
       dropped.push(value.slice(0, 180))
       return ' '
     })
     return next.join('|')
   })
-  const hasValue = lines.some((line) => !isRule(line) && line.split('|').some((cell) => cell.trim()))
+  const hasValue = lines.some((line) => !isRule(line) && line.split(CELL_BOUNDARY).some((cell) => cell.trim()))
   return hasValue ? lines.join('\n') : ''
 }

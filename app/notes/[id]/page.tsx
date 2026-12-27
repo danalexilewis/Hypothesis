@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { notFound } from 'next/navigation'
 import { parseFrontmatter } from '@/src/core/frontmatter'
-import { lewisRoot, notesDir } from '@/src/core/paths'
+import { hypothesisRoot, notesDir } from '@/src/core/paths'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +13,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   if (!ID.test(id)) notFound()
   let raw: string
   try {
-    raw = await readFile(path.join(notesDir(lewisRoot()), `${id}.md`), 'utf8')
+    raw = await readFile(path.join(notesDir(hypothesisRoot()), `${id}.md`), 'utf8')
   } catch {
     notFound()
   }
@@ -21,7 +21,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   const title = typeof parsed?.data.title === 'string' ? parsed.data.title : id
 
   return (
-    <main className="lewis-main">
+    <main className="hypothesis-main">
       <h1>{title}</h1>
       {(parsed?.body ?? raw).split(/\n\n+/).map((paragraph, index) => (
         <p key={index}>{paragraph}</p>

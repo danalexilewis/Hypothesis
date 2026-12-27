@@ -2,21 +2,21 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import path from 'node:path'
-import { lewisRoot, referencesDir } from '@/src/core/paths'
+import { hypothesisRoot, referencesDir } from '@/src/core/paths'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const FILE_NAME = /^p\d+-\d+\.png$/
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string; file: string }> }) {
-  const { id, file } = await context.params
-  const referenceId = decodeURIComponent(id)
-  const figure = decodeURIComponent(file)
-  if (!FILE_NAME.test(figure) || referenceId.includes('..') || referenceId.includes('/') || referenceId.startsWith('.')) {
+export async function GET(_request: Request, context: { params: Promise<{ parts: string[] }> }) {
+  const { parts } = await context.params
+  const figure = parts.at(-1) ?? ''
+  const referenceId = parts.slice(0, -1).join('/')
+  if (!FILE_NAME.test(figure) || !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(referenceId)) {
     return new Response('Not found', { status: 404 })
   }
-  const target = path.join(referencesDir(lewisRoot()), referenceId, 'figures', figure)
+  const target = path.join(referencesDir(hypothesisRoot()), referenceId, 'figures', figure)
   const info = await stat(target).catch(() => null)
   if (!info?.isFile()) return new Response('Not found', { status: 404 })
   const stream = Readable.toWeb(createReadStream(target)) as ReadableStream

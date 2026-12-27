@@ -3,9 +3,15 @@ import { createMDX } from 'fumadocs-mdx/next'
 const withMDX = createMDX()
 
 /** @type {import('next').NextConfig} */
-const basePath = process.env.LEWIS_BASE_PATH ?? '/lewis'
+const basePath = process.env.HYPOTHESIS_BASE_PATH ?? '/hypothesis'
 
 const config = {
+  ...(process.env.HYPOTHESIS_EXPORT === '1' ? {
+    output: 'standalone',
+    outputFileTracingExcludes: {
+      '/*': ['library/**/*', 'examples/**/*', 'tools/**/*', 'Papers/**/*', 'content/**/*', '.git/**/*', '.env*'],
+    },
+  } : {}),
   reactStrictMode: true,
   basePath,
   env: {

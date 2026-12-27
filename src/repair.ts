@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -38,9 +38,9 @@ export async function repairFailures(root: string, now: string): Promise<Receipt
   const manifest = await loadManifest(root)
   const remaining = failures.filter((failure) => failure.reason === 'extractor_failed')
   for (const failure of scans) {
-    const receipt = await repairOne(root, failure.pdfPath, failure.id, manifest, now)
+    const receipt = await repairOne(root, failure.pdfPath, failure.id, manifest, now, failure.sourceSha256)
     receipts.push(receipt)
-    if (receipt.decision !== 'study') remaining.push({ ...failure, detail: receipt.detail, at: now })
+    if (receipt.decision !== 'study' && receipt.decision !== 'refused') remaining.push({ ...failure, detail: receipt.detail, at: now })
   }
   await saveManifest(root, manifest)
   await saveFailures(root, remaining)
@@ -53,16 +53,23 @@ async function repairOne(
   id: string,
   manifest: Awaited<ReturnType<typeof loadManifest>>,
   now: string,
+  scannedSha: string | undefined,
 ): Promise<Receipt> {
   const bytes = await readFile(pdfPath)
   const sourceSha = sha256(bytes)
+  if (sourceSha !== scannedSha) {
+    return {
+      at: now, pdfPath, id, sha256: sourceSha, pages: null, title: null, decision: 'error', findings: [],
+      toolchain: { pdftotext: null, pdfinfo: null, qmd: null, recognizers: RECOGNIZER_VERSION },
+      detail: 'Import this PDF again to verify that it still needs transcription. Nothing was sent.',
+    }
+  }
   const cache = path.join(libraryDir(root), 'llm-cache', `${sourceSha}.md`)
   let pageText: string
   try {
     pageText = await readFile(cache, 'utf8')
   } catch {
-    pageText = await transcribe(pdfPath)
-    await writeText(cache, pageText)
+    pageText = await transcribe(bytes)
   }
   const pages = pageText
     .split(/\n(?=## Page \d+)/)
@@ -75,10 +82,11 @@ async function repairOne(
   const findings = clinicalFindings(pages.map((page) => page.text).join('\n'))
   const decision = classifyExtract(pages.map((page) => page.text).join('\n'), pages.length, findings)
   if (decision !== 'study') {
+    await rm(cache, { force: true })
     return {
       at: now,
-      pdfPath,
-      id,
+      pdfPath: decision === 'refused' ? '[withheld]' : pdfPath,
+      id: decision === 'refused' ? null : id,
       sha256: sourceSha,
       pages: pages.length,
       title: null,
@@ -91,6 +99,7 @@ async function repairOne(
           : 'The transcription was still too thin to index.',
     }
   }
+  await writeText(cache, pageText)
   const info = await readPdfInfo(pdfPath).catch(() => ({ title: null, pages: pages.length, encrypted: false }))
   const title = info.title ?? pages[0]?.text.split('\n').find(Boolean) ?? path.basename(pdfPath)
   const existing = Object.values(manifest.documents).find((document) => document.pdfPath === pdfPath)
@@ -138,10 +147,11 @@ async function repairOne(
   }
 }
 
-async function transcribe(pdfPath: string): Promise<string> {
-  const directory = path.join(tmpdir(), `lewis-scan-${process.pid}`)
-  await mkdir(directory, { recursive: true })
+async function transcribe(bytes: Buffer): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), 'hypothesis-scan-'))
   try {
+    const pdfPath = path.join(directory, 'scan.pdf')
+    await writeFile(pdfPath, bytes)
     await exec('pdftoppm', ['-png', '-r', '72', '-f', '1', '-l', String(PAGE_CAP), pdfPath, path.join(directory, 'page')], {
       timeout: 120_000,
     })

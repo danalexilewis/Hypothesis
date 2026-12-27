@@ -61,7 +61,7 @@ export async function loadIndexStatus(root: string): Promise<IndexStatus> {
     fingerprint: null,
     documents: 0,
     engine: 'qmd',
-    index: 'lewis',
+    index: 'hypothesis',
     reason: null,
     ok: false,
     detail: null,

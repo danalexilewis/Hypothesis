@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/lewis'
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
 export function CreateNote() {
   const router = useRouter()
@@ -41,7 +41,7 @@ export function CreateNote() {
       </p>
       <div className="row">
         <button type="submit">Save note</button>
-        {message ? <span className="lewis-meta">{message}</span> : null}
+        {message ? <span className="hypothesis-meta">{message}</span> : null}
       </div>
     </form>
   )

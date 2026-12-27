@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,12 +12,13 @@ import { appendix } from './projects'
 
 const roots: string[] = []
 
-afterEach(() => {
-  delete process.env.LEWIS_ROOT
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
+  delete process.env.HYPOTHESIS_ROOT
 })
 
 async function tempRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), 'lewis-'))
+  const root = await mkdtemp(path.join(tmpdir(), 'hypothesis-'))
   roots.push(root)
   return root
 }
@@ -108,7 +109,7 @@ describe('importPdf', () => {
     const pdf = path.join(root, 'letter.pdf')
     await writeFile(
       pdf,
-      minimalPdf(['Clinic letter', 'NHS number: 485 777 3456', 'Date of birth: 1 January 1980', 'Patient Ann Example']),
+      minimalPdf(['Clinic letter', 'NHS number: 000 000 0000', 'Date of birth: [redacted]', 'Patient Test Fixture']),
     )
     const result = await importPdf({
       root,
@@ -120,12 +121,13 @@ describe('importPdf', () => {
       },
     })
     expect(result.receipt.decision).toBe('refused')
+    expect(result.receipt).toMatchObject({ pdfPath: '[withheld]', id: null, title: null })
     expect(result.wrote).toBe(false)
     expect(result.document).toBeNull()
     await expect(readFile(path.join(root, 'content', 'references', 'letter.md'), 'utf8')).rejects.toThrow()
   })
 
-  it('reassembles a pdftotext-pages study once and keeps a manual link', async () => {
+  it.each(['pdftotext-pages', 'pymupdf-layout'])('upgrades an older %s study once and keeps a manual link', async method => {
     const root = await tempRoot()
     const pdf = path.join(root, 'thyroid.pdf')
     const text = 'Thyroid hormone action in adults with enough words for a study page.'
@@ -143,7 +145,7 @@ describe('importPdf', () => {
     original.data.links = links
     const yaml = (await import('yaml')).stringify(original.data, { lineWidth: 0, sortMapEntries: true }).trimEnd()
     await writeFile(first.document!.markdownPath, `---\n${yaml}\n---\n\n${original.body.trim()}\n`)
-    const stale = { ...first.document!, method: 'pdftotext-pages' }
+    const stale = { ...first.document!, method, assemblyRevision: undefined }
     const second = await importPdf({
       root,
       pdfPath: pdf,
@@ -167,6 +169,19 @@ describe('importPdf', () => {
     })
     expect(again.receipt.decision).toBe('unchanged')
     expect(again.wrote).toBe(false)
+  })
+
+  it('refuses an encrypted scan with a clinical title before adding it to the repair queue', async () => {
+    const root = await tempRoot()
+    const pdfPath = path.join(root, 'sensitive.pdf')
+    await writeFile(pdfPath, minimalPdf([]))
+    const result = await importPdf({
+      root, pdfPath, manifest: emptyManifest(), now: new Date().toISOString(),
+      info: async () => ({ title: 'Clinic letter', pages: 1, encrypted: true }),
+      extract: async () => '',
+    })
+    expect(result.receipt).toMatchObject({ decision: 'refused', pdfPath: '[withheld]', title: null, id: null })
+    expect(result.failure).toBeNull()
   })
 
   it('writes nothing when the layout tool fails', async () => {

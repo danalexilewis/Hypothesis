@@ -3,7 +3,7 @@
 
 PyMuPDF labels the regions. Poppler's word boxes supply the text, so a region
 is copied from the PDF text layer. No OCR and no network. A hyphen is removed
-only when it ends a line and the next line continues in lowercase.
+only across a line break between consecutive Poppler words.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ class Word:
     x1: float
     y1: float
     text: str
+    position: int
 
     @property
     def cx(self) -> float:
@@ -120,7 +121,8 @@ def main() -> None:
     json.dump(
         {"tool": "pymupdf", "version": str(version), "title": title, "regions": regions},
         sys.stdout,
-        ensure_ascii=False,
+        # Embedded Windows Python may use a legacy encoding when stdout is a pipe.
+        ensure_ascii=True,
     )
     sys.stdout.write("\n")
     document.close()
@@ -140,7 +142,7 @@ def poppler_words(pdf: Path) -> dict[int, list[Word]]:
             value = html.unescape(text).strip()
             if not value:
                 continue
-            words.append(Word(float(x0), float(y0), float(x1), float(y1), value))
+            words.append(Word(float(x0), float(y0), float(x1), float(y1), value, len(words)))
         pages[number] = words
     return pages
 
@@ -235,13 +237,14 @@ def render_column(words: list[Word]) -> str:
         previous = paragraphs[-1]
         gap = line[0].y0 - max(word.y1 for word in previous)
         height = max(max(word.y1 for word in previous) - min(word.y0 for word in previous), 1.0)
-        if previous and previous[-1].text.endswith("-") and continues_lower(line[0].text):
+        if can_join(previous[-1], line[0]):
             previous[-1] = Word(
                 previous[-1].x0,
                 previous[-1].y0,
                 line[0].x1,
                 line[0].y1,
                 previous[-1].text[:-1] + line[0].text,
+                previous[-1].position,
             )
             previous.extend(line[1:])
             continue
@@ -255,9 +258,9 @@ def render_column(words: list[Word]) -> str:
 def flat_text(words: list[Word]) -> str:
     lines = cluster_lines(words)
     parts: list[str] = []
-    for line in lines:
+    for index, line in enumerate(lines):
         text = " ".join(word.text for word in line)
-        if parts and parts[-1].endswith("-") and continues_lower(text):
+        if index and can_join(lines[index - 1][-1], line[0]):
             parts[-1] = parts[-1][:-1] + text
         elif text:
             parts.append(text)
@@ -284,8 +287,18 @@ def overlaps_line(line: list[Word], word: Word) -> bool:
     return abs(word.y0 - y0) <= 2.5
 
 
-def continues_lower(text: str) -> bool:
-    return bool(text) and text[0].isascii() and text[0].islower()
+def can_join(left: Word, right: Word) -> bool:
+    # A layout box can skip a column or a footnote in Poppler order. Keep
+    # the original tokens then, or the page verifier will drop the paragraph.
+    return (
+        right.position == left.position + 1
+        and left.text.endswith("-")
+        and len(left.text) > 1
+        and left.text[-2].isalpha()
+        and "/" not in left.text
+        and right.text[0].isascii()
+        and right.text[0].islower()
+    )
 
 
 def contains(rect: pymupdf.Rect, word: Word, pad: float = 1.0) -> bool:

@@ -4,7 +4,7 @@ import { Command } from 'cmdk'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/lewis'
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
 interface Hit {
   title: string
@@ -54,7 +54,7 @@ export function Commander() {
   return (
     <div className="commander" onClick={() => setOpen(false)}>
       <div onClick={(event) => event.stopPropagation()}>
-        <Command label="Lewis commander">
+        <Command label="Hypothesis commander">
           <Command.Input value={query} onValueChange={setQuery} placeholder="Search the library, or jump" autoFocus />
           <Command.List>
             <Command.Empty>No matches yet. Enter a word from a paper.</Command.Empty>
@@ -62,22 +62,14 @@ export function Commander() {
               {hits.map((hit) => (
                 <Command.Item key={`${hit.href}-${hit.snippet.slice(0, 24)}`} value={`${hit.title} ${hit.snippet}`} onSelect={() => go(hit.href)}>
                   <strong>{hit.title}</strong>
-                  <div className="lewis-meta">
+                  <div className="hypothesis-meta">
                     {hit.collection} — {hit.snippet.slice(0, 140)}
                   </div>
                 </Command.Item>
               ))}
             </Command.Group>
             <Command.Group heading="Go">
-              <Command.Item
-                onSelect={() => {
-                  const command = `qmd --index lewis search ${JSON.stringify(query || '<query>')} --json`
-                  void navigator.clipboard.writeText(command)
-                  setOpen(false)
-                }}
-              >
-                Copy the bot command
-              </Command.Item>
+              <Command.Item onSelect={() => go('/handbook/agents')}>Connect an agent</Command.Item>
               <Command.Item onSelect={() => go('/')}>Search</Command.Item>
               <Command.Item onSelect={() => go('/handbook')}>Handbook</Command.Item>
               <Command.Item onSelect={() => go('/references')}>References</Command.Item>

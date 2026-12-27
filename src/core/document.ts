@@ -97,10 +97,7 @@ function mergeLinks(extracted: LinkRecord[], manual: LinkRecord[]): LinkRecord[]
 }
 
 export function pageText(body: string, page: number): string | null {
-  const marker = `## Page ${page}`
-  const start = body.indexOf(marker)
-  if (start < 0) return null
-  const after = body.indexOf('\n## Page ', start + marker.length)
-  const section = after < 0 ? body.slice(start) : body.slice(start, after)
-  return section.replace(/^## Page \d+\n+/, '').trim()
+  const sections = body.split(/\n(?=## Page \d+(?:\n|$))/)
+  const section = sections.find(part => part.split('\n', 1)[0] === '## Page ' + page)
+  return section == null ? null : section.replace(/^## Page \d+/, '').trim()
 }

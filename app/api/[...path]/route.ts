@@ -1,18 +1,18 @@
-import { lewisApi } from '@/src/client'
+import { hypothesisApi } from '@/src/client'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-let handler: ReturnType<typeof lewisApi> | undefined
+let handler: ReturnType<typeof hypothesisApi> | undefined
 
 function api() {
-  handler ??= lewisApi()
+  handler ??= hypothesisApi()
   return handler
 }
 
 async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url)
-  const base = process.env.LEWIS_BASE_PATH ?? '/lewis'
+  const base = process.env.HYPOTHESIS_BASE_PATH ?? '/hypothesis'
   let pathname = url.pathname
   if (pathname === base || pathname.startsWith(`${base}/`)) pathname = pathname.slice(base.length) || '/'
   if (pathname === '/api') pathname = '/'

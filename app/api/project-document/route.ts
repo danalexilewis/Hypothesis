@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parseFrontmatter } from '@/src/core/frontmatter'
 import { reindex } from '@/src/core/library'
-import { lewisRoot, projectsDir, writeText } from '@/src/core/paths'
+import { hypothesisRoot, projectsDir, writeText } from '@/src/core/paths'
 import { listProjectSlugs } from '@/src/core/store'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const slug = typeof payload?.slug === 'string' ? payload.slug : ''
   const body = typeof payload?.body === 'string' ? payload.body : ''
   if (!SLUG.test(slug)) return Response.json({ message: 'That project name is not valid.' }, { status: 400 })
-  const root = lewisRoot()
+  const root = hypothesisRoot()
   const slugs = await listProjectSlugs(root)
   if (!slugs.includes(slug)) return Response.json({ message: 'No project with that name.' }, { status: 404 })
   const file = path.join(projectsDir(root), slug, 'project.mdx')

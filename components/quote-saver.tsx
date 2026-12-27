@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/lewis'
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
 export function QuoteSaver({
   referenceId,
@@ -49,7 +49,7 @@ export function QuoteSaver({
       <button type="button" onClick={() => void save()}>
         Save selection to project
       </button>
-      {message ? <span className="lewis-meta">{message}</span> : null}
+      {message ? <span className="hypothesis-meta">{message}</span> : null}
     </div>
   )
 }

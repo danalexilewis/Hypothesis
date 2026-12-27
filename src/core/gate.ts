@@ -1,4 +1,4 @@
-export const RECOGNIZER_VERSION = 'lewis-clinical-1'
+export const RECOGNIZER_VERSION = 'hypothesis-clinical-1'
 
 export interface Toolchain {
   pdftotext: string | null

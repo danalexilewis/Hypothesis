@@ -3,7 +3,7 @@ import path from 'node:path'
 import Link from 'next/link'
 import { CreateNote } from '@/components/create-note'
 import { parseFrontmatter } from '@/src/core/frontmatter'
-import { lewisRoot, notesDir } from '@/src/core/paths'
+import { hypothesisRoot, notesDir } from '@/src/core/paths'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,9 +11,9 @@ export default async function NotesPage() {
   const notes = await listNotes()
 
   return (
-    <main className="lewis-main">
+    <main className="hypothesis-main">
       <h1>Notes</h1>
-      <p className="lewis-meta">Notes are his own writing. They are indexed. They are not study text.</p>
+      <p className="hypothesis-meta">Search includes your notes alongside published studies.</p>
       <CreateNote />
       {notes.length === 0 ? <p>No notes yet.</p> : null}
       <ul>
@@ -28,7 +28,7 @@ export default async function NotesPage() {
 }
 
 async function listNotes(): Promise<{ id: string; title: string }[]> {
-  const directory = notesDir(lewisRoot())
+  const directory = notesDir(hypothesisRoot())
   let names: string[]
   try {
     names = await readdir(directory)

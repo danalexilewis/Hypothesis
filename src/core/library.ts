@@ -1,4 +1,6 @@
 import path from 'node:path'
+import { existsSync } from 'node:fs'
+import { RECOGNIZER_VERSION } from './gate'
 import { importPdf, listPdfs } from './import'
 import { qmdAvailable, qmdUpdate } from './qmd'
 import {
@@ -29,7 +31,7 @@ export async function ingestPath(root: string, target: string, now = new Date().
       title: null,
       decision: 'error',
       findings: [],
-      toolchain: { pdftotext: null, pdfinfo: null, qmd: null, recognizers: 'lewis-clinical-1' },
+      toolchain: { pdftotext: null, pdfinfo: null, qmd: null, recognizers: RECOGNIZER_VERSION },
       detail: 'No PDF files were found at that path.',
     }
     await saveReceipts(root, [receipt, ...(await loadReceipts(root))])
@@ -46,6 +48,10 @@ export async function ingestPath(root: string, target: string, now = new Date().
       const nextFailures = failures.filter((failure) => failure.pdfPath !== result.document?.pdfPath)
       failures.length = 0
       failures.push(...nextFailures)
+    }
+    if (result.receipt.decision === 'refused') {
+      const stale = failures.findIndex(failure => failure.pdfPath === path.resolve(file))
+      if (stale >= 0) failures.splice(stale, 1)
     }
     if (result.failure) upsertFailure(failures, result.failure)
   }
@@ -109,7 +115,7 @@ async function reindexInner(root: string, reason: IndexStatus['reason'], now: st
     fingerprint,
     documents: Object.keys((await loadManifest(root)).documents).length,
     engine: 'qmd',
-    index: 'lewis',
+    index: 'hypothesis',
     reason,
     ok: true,
     detail: null,
@@ -119,12 +125,15 @@ async function reindexInner(root: string, reason: IndexStatus['reason'], now: st
 }
 
 export async function ensureIndex(root: string, now = new Date().toISOString()): Promise<{ status: IndexStatus; rebuilt: boolean }> {
-  if (process.env.LEWIS_SKIP_INDEX === '1') {
+  if (process.env.HYPOTHESIS_SKIP_INDEX === '1') {
     return { status: await loadIndexStatus(root), rebuilt: false }
   }
   const fingerprint = await fingerprintContent(root)
   const previous = await loadIndexStatus(root)
-  if (previous.ok && previous.fingerprint === fingerprint) return { status: previous, rebuilt: false }
+  const state = process.env.HYPOTHESIS_STATE_DIR
+  const ready = !state || (existsSync(path.join(state, 'cache', 'qmd', 'hypothesis.sqlite')) &&
+    existsSync(path.join(state, 'config', 'hypothesis.yml')))
+  if (ready && previous.ok && previous.fingerprint === fingerprint) return { status: previous, rebuilt: false }
   const status = await reindex(root, 'load', now)
   return { status, rebuilt: true }
 }

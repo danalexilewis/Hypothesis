@@ -3,15 +3,21 @@ title: How an agent searches
 description: Bots use qmd. The network tools are read-only.
 ---
 
-On this machine:
+## Desktop app
+
+With Hypothesis running, choose **Agents → Copy MCP URL**. Add this HTTP address to your local agent. Choose **Agents → Copy Bearer Token** and paste the value into the agent’s secret field. If it expects an authorization header, use `Bearer <token>` as the value. Keep credentials out of chat and public files.
+
+The service listens on `http://127.0.0.1:8787/mcp` while the app is open. Only connect an agent you trust to read the entire library. Search uses the same index as the app. The agent can read references and projects, check status and inspect the graph. It cannot save changes through MCP.
+
+## Command-line installation
+
+A separate installation of qmd can search a native library with these commands.
 
 ```sh
-qmd --index lewis search "subclinical hypothyroidism" --json
-qmd --index lewis get "thyroid/ata-guidelines-2016"
+qmd --index hypothesis search "subclinical hypothyroidism" --json
+qmd --index hypothesis get "thyroid/ata-guidelines-2016"
 ```
 
-The index name is `lewis`. It updates after an import and again when a page load sees that the markdown files have changed.
+The index name is `hypothesis`. It updates after an import and again when a page load sees that the markdown files have changed.
 
-Over the tailnet, `https://dan-lenovo-thinkpadx220.taild93340.ts.net/lewis/mcp` speaks MCP with the bearer key in `library/mcp-token`. The tools can search, read a page, and read projects. They cannot ingest, repair, or save a quote.
-
-Perplexity’s cloud is not on the tailnet, so it cannot open that address. The phone bookmark is the way to query the library while out.
+On a native installation with optional tailnet publication, `https://<your-host>/hypothesis/mcp` speaks MCP with the bearer key in `library/mcp-token`. The tools can search, read a page, and read projects. They cannot ingest, repair, or save a quote.

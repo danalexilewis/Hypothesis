@@ -5,103 +5,25 @@ import type { LocalHandlers } from '@eddy-works/never-rest/local'
 import { err, ok } from 'neverthrow'
 import { pageText } from './core/document'
 import { parseFrontmatter } from './core/frontmatter'
-import { ensureIndex, ingestPath, reindex } from './core/library'
+import { reindex } from './core/library'
 import { notesDir, projectsDir, writeText } from './core/paths'
 import { projectSlug, saveHit, saveQuote, createProject, appendix } from './core/projects'
-import { qmdAvailable, qmdSearch } from './core/qmd'
+import { qmdService } from './services/qmd.service'
 import {
   buildGraph,
   listProjectSlugs,
-  loadFailures,
   loadManifest,
-  loadReceipts,
   readProjectFile,
 } from './core/store'
 import type { contract } from './contract'
-import { repairFailures } from './repair'
+import { pdfService } from './services/pdf.service'
 
-type LewisHandlers = LocalHandlers<typeof contract, undefined>
+type HypothesisHandlers = LocalHandlers<typeof contract, undefined>
 
-export function createHandlers(root: string): LewisHandlers {
+export function createHandlers(root: string): HypothesisHandlers {
   return {
-    status: async () => {
-      const manifest = await loadManifest(root)
-      const failures = await loadFailures(root)
-      const projects = await listProjectSlugs(root)
-      const index = await ensureIndex(root)
-      return ok({
-        references: Object.keys(manifest.documents).length,
-        projects: projects.length,
-        failures: failures.length,
-        lastIndexedAt: index.status.lastIndexedAt,
-        indexOk: index.status.ok,
-        indexDetail: index.status.detail,
-        qmdCli: 'qmd --index lewis search "<query>" --json',
-      })
-    },
-    search: async ({ query }) => {
-      const limit = Math.min(20, Math.max(1, Number(query.limit ?? '8') || 8))
-      if (!(await qmdAvailable())) {
-        return err(
-          railError('search_unavailable', 'qmd is not installed, so the library cannot be searched.', {
-            nextStep: 'Install qmd and run lewis index. The markdown is already on disk.',
-          }),
-        )
-      }
-      try {
-        const index = await ensureIndex(root)
-        const hits = await qmdSearch(query.q, limit)
-        return ok({
-          query: query.q,
-          engine: 'qmd' as const,
-          hits,
-          index: {
-            lastIndexedAt: index.status.lastIndexedAt,
-            documents: index.status.documents,
-            ok: index.status.ok,
-            reason: index.status.reason,
-            detail: index.status.detail,
-            rebuilt: index.rebuilt,
-          },
-        })
-      } catch (error) {
-        return err(
-          railError('search_unavailable', error instanceof Error ? error.message : String(error), {
-            nextStep: 'Run lewis index and read the detail it prints.',
-          }),
-        )
-      }
-    },
-    ingest: async ({ body }) => {
-      try {
-        const receipts = await ingestPath(root, body.path)
-        return ok({ receipts })
-      } catch (error) {
-        return err(railError('ingest_failed', error instanceof Error ? error.message : String(error)))
-      }
-    },
-    receipts: async () => ok({ receipts: await loadReceipts(root) }),
-    repair: async () => {
-      try {
-        const receipts = await repairFailures(root, new Date().toISOString())
-        if (receipts.some((receipt) => receipt.decision === 'study')) await reindex(root, 'import')
-        return ok({ receipts })
-      } catch (error) {
-        return err(railError('repair_failed', error instanceof Error ? error.message : String(error)))
-      }
-    },
-    reindex: async () => {
-      const status = await reindex(root, 'manual')
-      if (!status.ok) return err(railError('index_failed', status.detail ?? 'Index failed.'))
-      return ok({
-        lastIndexedAt: status.lastIndexedAt,
-        documents: status.documents,
-        ok: status.ok,
-        reason: status.reason,
-        detail: status.detail,
-        rebuilt: true,
-      })
-    },
+    ...pdfService(root).actions,
+    ...qmdService(root).actions,
     graph: async () => ok(await buildGraph(root)),
     createProject: async ({ body }) => {
       try {

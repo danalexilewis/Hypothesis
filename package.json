@@ -1,15 +1,20 @@
 {
-  "name": "lewis",
+  "name": "hypothesis",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx src/cli.ts serve",
+    "dev": "tsx src/cli.ts serve --dev",
     "test": "vitest run",
-    "build": "LEWIS_SKIP_INDEX=1 next build",
-    "lewis": "tsx src/cli.ts"
+    "build": "HYPOTHESIS_SKIP_INDEX=1 next build",
+    "hypothesis": "tsx src/cli.ts",
+    "export:windows": "python3 tools/desktop/export.py windows",
+    "test:corpus": "tsx tools/test-corpus.ts",
+    "export:mac": "python3 tools/desktop/export.py mac",
+    "export:linux": "python3 tools/desktop/export.py linux",
+    "export:desktop": "python3 tools/desktop/export.py"
   },
   "bin": {
-    "lewis": "./bin/lewis"
+    "hypothesis": "./bin/hypothesis"
   },
   "dependencies": {
     "@eddy-works/never-rest": "^0.7.0",
@@ -26,11 +31,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "0.28.2",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

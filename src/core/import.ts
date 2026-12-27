@@ -18,6 +18,9 @@ export interface ImportResult {
   wrote: boolean
 }
 
+// Reassemble older output once, even when the input bytes and layout engine match.
+const ASSEMBLY_REVISION = 2
+
 let toolchainCache: Toolchain | null = null
 
 export async function probeToolchain(): Promise<Toolchain> {
@@ -25,7 +28,7 @@ export async function probeToolchain(): Promise<Toolchain> {
   const [pdftotext, pdfinfo, qmd] = await Promise.all([
     commandVersion('pdftotext'),
     commandVersion('pdfinfo'),
-    which('qmd'),
+    process.env.HYPOTHESIS_QMD_CLI ? 'bundled' : which('qmd'),
   ])
   toolchainCache = { pdftotext, pdfinfo, qmd, recognizers: RECOGNIZER_VERSION }
   return toolchainCache
@@ -75,7 +78,12 @@ export async function importPdf(input: {
   const sourceSha = sha256(bytes)
   const existing = Object.values(input.manifest.documents).find((document) => document.pdfPath === absolute)
   const method = layoutMethod(LAYOUT_TOOL)
-  if (existing && existing.sourceSha256 === sourceSha && existing.method === method) {
+  if (
+    existing &&
+    existing.sourceSha256 === sourceSha &&
+    existing.method === method &&
+    existing.assemblyRevision === ASSEMBLY_REVISION
+  ) {
     return {
       receipt: {
         ...base,
@@ -117,8 +125,8 @@ export async function importPdf(input: {
     text: page.words.map((word) => word.text).join(' '),
   }))
   const joined = poppler.map((page) => page.text).join('\n')
-  const findings = clinicalFindings(joined)
-  const decision = info.encrypted && joined.trim().length === 0 ? 'scan' : classifyExtract(joined, poppler.length, findings)
+  const findings = clinicalFindings([info.title, joined].filter(Boolean).join('\n'))
+  const decision = classifyExtract(joined, poppler.length, findings)
   const id = existing?.id ?? slugFor(absolute, input.relativeTo, input.manifest)
   const receiptBase: Receipt = {
     ...base,
@@ -133,6 +141,9 @@ export async function importPdf(input: {
     return {
       receipt: {
         ...receiptBase,
+        pdfPath: '[withheld]',
+        id: null,
+        title: null,
         decision: 'refused',
         detail: `Refused. ${findings.map((finding) => finding.detail).join(', ')}. Nothing was written or indexed.`,
       },
@@ -145,6 +156,7 @@ export async function importPdf(input: {
     const failure: FailureRecord = {
       id,
       pdfPath: absolute,
+      sourceSha256: sourceSha,
       reason: info.encrypted ? 'encrypted' : 'scan',
       detail: info.encrypted
         ? 'The PDF is encrypted and has no text layer.'
@@ -159,7 +171,7 @@ export async function importPdf(input: {
     }
   }
 
-  const figureDir = await mkdtemp(path.join(tmpdir(), 'lewis-layout-'))
+  const figureDir = await mkdtemp(path.join(tmpdir(), 'hypothesis-layout-'))
   let layout: LayoutDocument
   try {
     layout = input.layout ? await input.layout(absolute, figureDir) : await runLayout(input.root, absolute, figureDir)
@@ -223,6 +235,7 @@ export async function importPdf(input: {
     sourceSha256: sourceSha,
     version: built.frontmatter.version,
     method: writtenMethod,
+    assemblyRevision: ASSEMBLY_REVISION,
     markdownPath,
     title,
     updatedAt: input.now,

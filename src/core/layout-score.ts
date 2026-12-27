@@ -13,6 +13,7 @@ const TAO = 'Thyroid associated ophthalmopathy (TAO) is an autoimmune inflammato
 const ASYMMETRIC = 'we review the available literature on asymmetric GO'
 const HPT = 'Data-based Model Identification of the Hypothalamus-Pituitary-Thyroid Complex'
 const FIGURE = 'Figure 1. Schematic representation of thyroid eye disease pathophysiology'
+// Published byline used only for the historical masthead check.
 const MASTHEAD = /Jerome M\s*\.?\s*Hershman/
 
 export interface PaperScore {
@@ -23,8 +24,7 @@ export interface PaperScore {
 
 /**
  * Score the pages this paper owns. A row is omitted when the paper is not
- * part of that criterion. Row 12 is this paper's contribution: misses on the
- * pages named by criteria 1–7.
+ * part of that criterion. Row 12 covers every page of every paper.
  */
 export function scorePaper(input: {
   file: string
@@ -35,11 +35,9 @@ export function scorePaper(input: {
 }): PaperScore {
   const text = (number: number) => input.pages.find((page) => page.number === number)?.text ?? ''
   const rows: ScoreRow[] = []
-  const watched: number[] = []
 
   if (input.file === 'ata-clinthy-2004.pdf') {
     const page = text(3)
-    watched.push(3)
     const sentence = page.includes('frequency of hyperthyroidism and hypothyroidism are rare')
     const broken = /hyperthy-\s*During this interval/.test(page)
     rows.push({
@@ -62,7 +60,6 @@ export function scorePaper(input: {
 
   if (input.file === 'ata-clinthy-2013.pdf') {
     const page = text(2)
-    watched.push(2)
     const extract = page.includes('Desiccated Thyroid Extract')
     const marker = page.indexOf('<!-- furniture -->')
     const body = marker < 0 ? page : page.slice(0, marker)
@@ -71,13 +68,12 @@ export function scorePaper(input: {
       id: 3,
       name: 'ATA 2013 masthead',
       pass: extract && !nameInBody,
-      detail: extract ? (nameInBody ? 'Jerome M. Hershman is in the body' : 'name is outside the body') : 'Desiccated Thyroid Extract missing',
+      detail: extract ? (nameInBody ? 'commentary byline is in the body' : 'name is outside the body') : 'Desiccated Thyroid Extract missing',
     })
   }
 
   if (input.file === 'scielo-hypothy-guidelines-2013.pdf') {
     const page = text(1)
-    watched.push(1)
     const word = /\bliterature\b/.test(page)
     const between = spanBetween(page, 'available', 'literature')
     const hospital = between?.includes('Cesar Milstein Hospital') ?? false
@@ -92,7 +88,6 @@ export function scorePaper(input: {
   if (input.file === 'plos-tao-2017.pdf') {
     const first = text(1)
     const second = text(2)
-    watched.push(1, 2)
     const incidence = first.includes('incidence of TAO')
     const between = spanBetween(first, 'highest', 'incidence')
     const copyright = between != null && /copyright/i.test(between)
@@ -121,7 +116,6 @@ export function scorePaper(input: {
 
   if (input.file === 'frontiers-asymmetric-graves-2020.pdf') {
     const page = text(2)
-    watched.push(2)
     rows.push({
       id: 7,
       name: 'Frontiers review sentence',
@@ -163,8 +157,7 @@ export function scorePaper(input: {
     })
   }
 
-  const relevant = input.pages.filter((page) => watched.includes(page.number))
-  const misses = missesAgainstTextLayer(relevant, input.poppler)
+  const misses = missesAgainstTextLayer(input.pages, input.poppler)
   return { file: input.file, rows, misses }
 }
 

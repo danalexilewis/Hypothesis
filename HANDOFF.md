@@ -1,90 +1,20 @@
-# Handoff
+# Moving an installation
 
-Continue this on the faster machine. The GitHub repo is `git@github.com:danalexilewis/Hypothesis.git`. The app is still called Lewis: paths, the systemd unit, and the tailnet route `/lewis` use that name. Hypothesis is the repository name.
+The public app, CLI, environment prefix, default URL path and qmd index now use **Hypothesis**. Update scripts to use `bin/hypothesis`, rename environment variables with the `HYPOTHESIS_` prefix and replace bookmarks with `http://127.0.0.1:3310/hypothesis`. Rebuild the Next app after changing its base path.
 
-Read this file, then [docs/layout-assembly-report.md](docs/layout-assembly-report.md). [ARCHITECTURE.md](ARCHITECTURE.md) is the process map. [AGENTS.md](AGENTS.md) and [RULES.md](RULES.md) are the constraints.
+## Existing library
 
-## Decision already made
+1. Stop the old server and back up the original PDFs, `content/` and `library/`. Keep these private. Do not copy the bearer key between machines.
+2. On the same machine keep the original paths. Reimporting with the new assembler upgrades older studies once. Manual links survive. Review saved quotes after an upgrade because exact text can move. Run `bin/hypothesis index` to create the renamed index.
+3. A move to a different filesystem changes absolute paths in the manifest. For a fresh [desktop library](README.md#desktop-app), choose **Library → Open Papers Folder**, put published originals there and import them. Older portable builds used `Data/` and `Papers/` beside the executable. Back up both folders first. Keep the old library separate until you have checked reference IDs and quote hashes. The launcher does not migrate or merge old installations.
+4. On a native installation, reimport any old scans before attempting repair. A scan without a matching recorded hash cannot be sent for transcription.
 
-PyMuPDF is the layout engine. Docling lost two rows that PyMuPDF passed, on papers that had already finished. A faster CPU does not fix those rows. They are written up in the layout report.
+## Service boundaries
 
-Both tools miss the same two checks. Leave them recorded:
+The app composes the PDF and qmd services in `src/handlers.ts`. Both use the existing typed contract and local files. The PDF service owns ingest, receipts and repair. The qmd service owns status, search and reindexing. Only read operations appear in the MCP contract.
 
-- ATA 2013: “Jerome M. Hershman” stays in the body, because the byline is part of the article. Do not special-case the name.
-- IFAC: `Abstract:` and `medication` share a line because wrapped lines are joined into a quotable sentence. Do not hand-patch that page.
+A future Strata client can use these boundaries while keeping the import gate and index on the computer that owns the files. The Electron app runs Next and a read-only MCP service locally. It needs no developer workspace or separate network services.
 
-Do not resume the Docling queue. Do not call a model to clean a page that already has a text layer. Do not turn on a VLM or OCR-everything. Do not add GROBID unless a chopped DOI shows up after the new ingest. Do not build embeddings in this step.
+## Verification
 
-## What is not in git
-
-These stay on the ThinkPad, or are rebuilt on the new machine:
-
-- `library/` holds the manifest, the qmd fingerprint, and `library/mcp-token`. The token is a secret. It is gitignored.
-- `content/references/`, `content/notes/`, and `content/projects/` are gitignored. The nine live studies are still `pdftotext-pages`, version 1, last indexed `2026-12-27T10:25:56.649Z`.
-- `tools/.venv` is about 6.7 GB and is gitignored. Rebuild it. PyMuPDF is the package you need. Docling is optional and only fills the unscored SciELO row.
-- The score JSON and figure crops are on the ThinkPad at `~/.cache/lewis-layout-score/`. `/tmp/layout-docling` and `/tmp/layout-pymupdf` disappear on reboot. The report has the pass/fail table, so the next machine does not need those files to ingest.
-
-The nine example PDFs are in `examples/pdfs/` (175 pages). They are public papers. Do not add patient records, clinic letters, the 1836 Cooper scan, or the 1929 Eberts book.
-
-## Next steps
-
-1. Install Node 22 with mise (`mise.toml` pins `node = "22"`), Poppler (`pdftotext`, `pdfinfo`, `pdftoppm`), and qmd. System Node on the ThinkPad had no npm. Use mise.
-2. `npm install` and `npm test` from the repo root.
-3. Create the layout venv and install PyMuPDF only:
-
-   ```sh
-   python3 -m venv tools/.venv
-   tools/.venv/bin/pip install pymupdf
-   ```
-
-   Put the venv on `/home`, not on a small `/tmp`. Docling plus torch filled a 4 GB tmpfs.
-4. Ingest the examples. The gate runs before any library write. A clinic letter writes nothing. Each previous `pdftotext-pages` study becomes version 2 once, and manual links are kept. A second import of the same bytes and method `pymupdf-layout` does not bump the version.
-
-   ```sh
-   bin/lewis ingest examples/pdfs
-   ```
-
-   `LAYOUT_TOOL` in `src/core/pdfbin.ts` is already `pymupdf`. `runLayout` drops `XAI_API_KEY` from the child. Its timeout is 600 seconds, which is enough for PyMuPDF and too short for Docling.
-5. Expect nine studies, an empty failure list, and the HPT paper titled “Data-based Model Identification of the Hypothalamus-Pituitary-Thyroid Complex”, not `Subject:`. Search still hits “desiccated thyroid” and “Latin American Thyroid”.
-6. Stop the service, build, and start it again. `next start` does not see source edits until that rebuild.
-
-   ```sh
-   # from the repo, with mise active
-   LEWIS_SKIP_INDEX=1 npm run build
-   systemctl --user restart lewis.service
-   ```
-
-7. Serve on the tailnet at `/lewis` only. No Funnel. No second password. The app binds `127.0.0.1`. The new machine has its own MagicDNS name. The ThinkPad bookmark is `https://dan-lenovo-thinkpadx220.taild93340.ts.net/lewis`.
-
-## Service
-
-The ThinkPad unit is a user service. Recreate it with this machine’s paths. Do not copy its `PATH`, which pins one mise Node install.
-
-```
-WorkingDirectory=<repo>
-Environment=LEWIS_ROOT=<repo>
-Environment=LEWIS_BASE_PATH=/lewis
-ExecStart=<repo>/bin/lewis serve
-Restart=on-failure
-```
-
-`bin/lewis serve --no-publish` skips Tailscale and the Works catalog. `--dev` uses the Next dev server.
-
-Ports on the ThinkPad: prefix proxy `127.0.0.1:3310`, Next `127.0.0.1:3311`, MCP `127.0.0.1:8787`. Next `basePath` is `/lewis`. The proxy file is `src/prefix-proxy.ts`. A file named `src/proxy.ts` is claimed by Next.
-
-## Checks that already pass
-
-`npm test` on the ThinkPad: 25 tests in layout, import, pdfbin, gate, and bbox. The gate allows “patients with Graves” and refuses a clinic letter. Quotes fail closed: `locateQuote` is an exact string match.
-
-PyMuPDF is AGPL-3.0, or a paid Artifex license. Call it as a subprocess. Do not vendor it into the Next bundle.
-
-## Score again
-
-Only if you want to re-read the saved boards on the ThinkPad:
-
-```sh
-npx tsx tools/score-corpus.ts ~/.cache/lewis-layout-score/pymupdf examples/pdfs
-npx tsx tools/score-corpus.ts ~/.cache/lewis-layout-score/docling examples/pdfs
-```
-
-The Docling command exits 1 because rows fail. That is the score. SciELO is absent from the Docling directory, so row 4 was not run for Docling. Running it later does not change the choice of engine.
+Follow [the development setup](README.md#development), then run `npm run test:corpus -- --extended`. The [report](docs/layout-assembly-report.md) explains the two historical formatting misses. PyMuPDF is the default layout engine. Docling remains an optional comparison tool.

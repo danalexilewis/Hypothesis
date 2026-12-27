@@ -1,17 +1,17 @@
 import Link from 'next/link'
 import { CreateProject } from '@/components/create-project'
-import { lewisClient } from '@/src/client'
+import { hypothesisClient } from '@/src/client'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ProjectsPage() {
-  const projects = await lewisClient().projects({})
+  const projects = await hypothesisClient().projects({})
   const list = projects.isOk() ? projects.value.projects : []
 
   return (
-    <main className="lewis-main">
+    <main className="hypothesis-main">
       <h1>Projects</h1>
-      <p className="lewis-meta">A project holds the hits he saved, the quotes, and one document.</p>
+      <p className="hypothesis-meta">A project holds saved results, exact quotes, and a document.</p>
       <CreateProject />
       {list.length === 0 ? <p>No projects yet.</p> : null}
       <ul>

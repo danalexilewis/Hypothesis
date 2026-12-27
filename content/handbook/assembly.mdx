@@ -3,10 +3,10 @@ title: How a paper is assembled
 description: The markdown is the PDF text layer, page by page.
 ---
 
-`lewis ingest` reads each PDF with Poppler’s `pdftotext -bbox-layout`. Words stay in reading order. The only assembly steps are column order, spaces between the extractor’s words, and rejoining a hyphen that exists only because the line broke.
+`hypothesis ingest` reads each PDF with Poppler’s `pdftotext -bbox-layout`. Words stay in reading order. The only assembly steps are column order, spaces between the extractor’s words, and joining a line-ending hyphen to a lowercase continuation when Poppler lists both words together.
 
 Each page becomes a `## Page N` section. The file starts with a provenance line: the PDF name, the version, the method, the Poppler version, and the sha256. The same PDF bytes produce the same body.
 
-A file with no usable text layer is a scan. It is recorded and not indexed. `lewis repair` can transcribe a scan when `XAI_API_KEY` is set. That result is marked as a transcription and is not the publisher’s text.
+A file with no usable text layer is a scan. It is recorded and not indexed. `hypothesis repair` sends up to eight page images of a failed scan to an external transcription service when `XAI_API_KEY` is set. That result is marked as a transcription and is not the publisher’s text.
 
 The import gate runs first. A clinic letter, an NHS number, a hospital number, or a similar patient identifier is refused. Nothing from that file is copied into the library.

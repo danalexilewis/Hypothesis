@@ -19,6 +19,10 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const projects = result?.isOk() ? await client.projects({}) : null
   const hits = await Promise.all(
     (result?.isOk() ? result.value.hits : []).map(async (hit) => {
+      if (hit.collection === 'projects' && projects?.isOk()) {
+        const project = projects.value.projects.find((p) => hit.href === '/projects/' + p.slug)
+        return { ...hit, title: project?.title ?? hit.title }
+      }
       if (hit.collection !== 'references') return hit
       const id = hit.href.slice('/references/'.length)
       const title = documents[id]?.title || hit.title

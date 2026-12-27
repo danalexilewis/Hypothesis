@@ -30,3 +30,11 @@ export function resultUrl(hit: { href: string; collection: string; page: number 
   if (hit.collection !== 'references') return hit.href
   return hit.href + '?q=' + encodeURIComponent(query) + (hit.page ? '#page-' + hit.page : '')
 }
+
+// The index includes document metadata. Keep storage syntax out of result cards.
+export function resultSnippet(hit: { snippet: string; collection: string }) {
+  const snippet = hit.snippet.replace(/^@@[^\n]*\n/, '')
+  if (hit.collection === 'projects') return snippet.replace(/<Cite id="[^"]+"\s*\/>/g, '')
+  if (hit.collection === 'references' && /(?:sha256:|^> Provenance:|^markdownPath:)/m.test(snippet)) return ''
+  return snippet
+}

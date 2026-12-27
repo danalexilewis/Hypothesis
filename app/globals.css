@@ -691,12 +691,13 @@ main.wrap {
 }
 
 .commander [cmdk-root] {
-  width: min(640px, calc(100% - 1.5rem));
+  width: min(640px, calc(100vw - 2rem));
+  overflow-wrap: anywhere;
   background: var(--paper);
   border: 1px solid var(--ink);
   border-radius: 4px;
   overflow: hidden;
-  font-family: 'Source Sans 3', 'Segoe UI', sans-serif;
+  font-family: var(--ui);
 }
 
 .commander input {
@@ -777,4 +778,8 @@ main.wrap {
     top: auto;
     max-height: 55dvh;
   }
+}
+
+.narrow form p + .row {
+  margin-top: 16px;
 }

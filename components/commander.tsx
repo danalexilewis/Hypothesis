@@ -1,6 +1,6 @@
 'use client'
 
-import { resultUrl } from './passages'
+import { resultSnippet, resultUrl } from './passages'
 import { Command } from 'cmdk'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -67,6 +67,14 @@ export function Commander() {
           <Command.Input value={query} onValueChange={setQuery} placeholder="Search the library, or jump" autoFocus />
           <Command.List>
             <Command.Empty>No matches yet. Enter a word from a paper.</Command.Empty>
+            {query.trim() && (
+              <Command.Item
+                value={query + ' search library'}
+                onSelect={() => go('/?q=' + encodeURIComponent(query.trim()))}
+              >
+                Search for “{query.trim()}”
+              </Command.Item>
+            )}
             <Command.Group heading="Library">
               {hits.map((hit) => (
                 <Command.Item
@@ -76,7 +84,7 @@ export function Commander() {
                 >
                   <strong>{hit.title}</strong>
                   <div className="meta">
-                    {hit.collection} — {hit.snippet.slice(0, 140)}
+                    {hit.collection} — {resultSnippet(hit).slice(0, 140)}
                   </div>
                 </Command.Item>
               ))}

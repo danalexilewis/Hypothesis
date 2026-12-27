@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { editText, documentText, insertQuote, sourceLink } from '../../components/citations'
-import { matchPassage, resultUrl, studyPages } from '../../components/passages'
+import { matchPassage, resultSnippet, resultUrl, studyPages } from '../../components/passages'
 
 describe('research workflow', () => {
   const body =
@@ -15,6 +15,11 @@ describe('research workflow', () => {
       { number: 1, text: '' },
       { number: 10, text: '' },
     ])
+  })
+  it('hides internal IDs in project results without changing paper text', () => {
+    const snippet = 'Text <Cite id="q_1" />'
+    expect(resultSnippet({ snippet, collection: 'projects' })).toBe('Text ')
+    expect(resultSnippet({ snippet, collection: 'references' })).toBe(snippet)
   })
   it('keeps nested paths and escapes the return query', () => {
     expect(resultUrl({ collection: 'references', page: 2, href: '/references/set/curves' }, 'a & b')).toBe(

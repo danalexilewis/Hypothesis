@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { SaveHit } from './save-hit'
 import { Icon, Book } from './icon'
-import { resultUrl } from './passages'
+import { resultSnippet, resultUrl } from './passages'
 
 type Paper = { id: string; title: string; updatedAt: string; method: string }
 type Hit = { title: string; snippet: string; collection: string; href: string; page: number | null }
@@ -160,7 +160,7 @@ export function Results({
               <Highlight text={hit.title} q={query} />
             </h2>
             <p>
-              <Highlight text={hit.snippet.replace(/^@@[^\n]*\n/, '')} q={query} />
+              <Highlight text={resultSnippet(hit)} q={query} />
             </p>
             <span className="action">
               {hit.collection === 'references'

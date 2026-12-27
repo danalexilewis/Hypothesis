@@ -9,9 +9,9 @@ export default async function ProjectsPage() {
   const list = projects.isOk() ? projects.value.projects : []
 
   return (
-    <main className="hypothesis-main">
+    <main className="wrap narrow">
       <h1>Projects</h1>
-      <p className="hypothesis-meta">A project holds saved results, exact quotes, and a document.</p>
+      <p className="meta">Save papers and quotes together, then cite them in your draft.</p>
       <CreateProject />
       {list.length === 0 ? <p>No projects yet.</p> : null}
       <ul>

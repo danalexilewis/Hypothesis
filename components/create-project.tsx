@@ -33,9 +33,15 @@ export function CreateProject() {
         void create()
       }}
     >
-      <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New project" aria-label="Project title" />
-      <button type="submit">Create</button>
-      {message ? <span className="hypothesis-meta">{message}</span> : null}
+      <input
+        className="field"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder="New project"
+        aria-label="Project title"
+      />
+      <button type="submit">Create project</button>
+      {message ? <span className="meta">{message}</span> : null}
     </form>
   )
 }

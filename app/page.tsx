@@ -1,60 +1,76 @@
 import Link from 'next/link'
 import { hypothesisClient } from '@/src/client'
-import { SaveHit } from '@/components/save-hit'
+import { hypothesisRoot } from '@/src/core/paths'
+import { loadManifest } from '@/src/core/store'
+import { Papers, Results } from '@/components/library'
+import { Icon } from '@/components/icon'
+import { matchPassage } from '@/components/passages'
+import { parseFrontmatter } from '@/src/core/frontmatter'
 
 export const dynamic = 'force-dynamic'
 
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q } = await searchParams
+export default async function Library({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const input = (await searchParams).q
+  const q = typeof input === 'string' ? input.trim() : ''
   const client = hypothesisClient()
-  const status = await client.status({})
-  const counts = status.isOk() ? status.value : null
-  const search = q ? await client.search({ query: { q } }) : null
-
+  const { documents } = await loadManifest(hypothesisRoot())
+  const papers = Object.values(documents).map(({ id, title, updatedAt, method }) => ({ id, title, updatedAt, method }))
+  const result = q ? await client.search({ query: { q, limit: '20' } }) : null
+  const projects = result?.isOk() ? await client.projects({}) : null
+  const hits = await Promise.all(
+    (result?.isOk() ? result.value.hits : []).map(async (hit) => {
+      if (hit.collection !== 'references') return hit
+      const id = hit.href.slice('/references/'.length)
+      const title = documents[id]?.title || hit.title
+      const reference = await client.reference({ query: { id } })
+      if (reference.isErr()) return { ...hit, title }
+      const raw = reference.value.markdown
+      const match = matchPassage(parseFrontmatter(raw)?.body ?? raw, q, hit.page)
+      return { ...hit, title, ...match }
+    }),
+  )
   return (
-    <main className="hypothesis-main">
-      <p className="hypothesis-meta">Endocrinology research library. Ctrl-K or Cmd-K searches the same index the bots use.</p>
-      <form>
-        <input className="hypothesis-search" name="q" defaultValue={q ?? ''} placeholder="Search studies, notes, and projects" aria-label="Search" />
+    <main className="wrap">
+      <h1>{q ? 'Search results' : 'Library'}</h1>
+      <form className="find" role="search" key={q}>
+        <Icon name="search" size={23} />
+        <input
+          name="q"
+          type="search"
+          defaultValue={q}
+          required
+          placeholder="Search the library"
+          aria-label="Search library"
+        />
+        {q ? (
+          <Link href="/" aria-label="Clear search">
+            <Icon name="close" />
+          </Link>
+        ) : (
+          <kbd>Ctrl / ⌘ K</kbd>
+        )}
+        <button aria-label="Search">
+          <span>Search</span>
+          <Icon name="right" />
+        </button>
       </form>
-      {counts ? (
-        <p className="hypothesis-meta">
-          {counts.references} studies · {counts.projects} projects · {counts.failures} held back
-          {counts.lastIndexedAt ? ` · last indexed ${counts.lastIndexedAt}` : ' · not indexed yet'}
-          {counts.indexDetail ? ` · ${counts.indexDetail}` : ''}
+      {result?.isErr() ? (
+        <p role="alert" className="banner">
+          {result.error.message}
         </p>
-      ) : null}
-      {search?.isErr() ? <p className="banner">{search.error.message}</p> : null}
-      {search?.isOk() ? (
-        <section>
-          <p className="hypothesis-meta">
-            qmd · {search.value.hits.length} hits
-            {search.value.index.rebuilt ? ' · index rebuilt on this load' : ''}
-            {search.value.index.lastIndexedAt ? ` · ${search.value.index.lastIndexedAt}` : ''}
-          </p>
-          {search.value.hits.map((hit) => (
-            <article className="hit" key={`${hit.file}-${hit.snippet.slice(0, 40)}`}>
-              <h2>
-                <Link href={hit.href}>{hit.title}</Link>
-              </h2>
-              <p>{hit.snippet}</p>
-              <p className="hypothesis-meta">
-                {hit.collection}
-                {hit.page ? ` · page ${hit.page}` : ''} · score {hit.score.toFixed(2)}
-              </p>
-              {hit.collection === 'references' ? <SaveHit hit={hit} /> : null}
-            </article>
-          ))}
-          {search.value.hits.length === 0 ? <p>Nothing in the index matched.</p> : null}
-        </section>
+      ) : q ? (
+        <Results projects={projects?.isOk() ? projects.value.projects : []} key={q} hits={hits} query={q} />
+      ) : papers.length ? (
+        <Papers papers={papers} />
       ) : (
-        <p>Type a query. Results come from qmd. The handbook’s own fuzzy search is Ctrl-Shift-K or Cmd-Shift-K.</p>
+        <section className="empty">
+          <h2>Add your first papers</h2>
+          <p>Import published PDFs to search their text and save quotes to a project.</p>
+          <Link href="/import" className="primary">
+            Import PDFs <Icon name="right" />
+          </Link>
+        </section>
       )}
-      {counts && counts.references === 0 ? (
-        <p>
-          No studies yet. <Link href="/import">Import published PDFs</Link> to get started.
-        </p>
-      ) : null}
     </main>
   )
 }

@@ -1,3 +1,5 @@
+import { loadManifest } from '@/src/core/store'
+import { hypothesisRoot } from '@/src/core/paths'
 import { notFound } from 'next/navigation'
 import { StudyView } from '@/components/study-view'
 import { hypothesisClient } from '@/src/client'
@@ -10,7 +12,7 @@ export default async function ReferencePage({
   searchParams,
 }: {
   params: Promise<{ id: string[] }>
-  searchParams: Promise<{ quote?: string; project?: string }>
+  searchParams: Promise<{ quote?: string; project?: string; q?: string }>
 }) {
   const { id } = await params
   const query = await searchParams
@@ -22,7 +24,9 @@ export default async function ReferencePage({
   let quote: { page: number; exact: string } | null = null
   if (query.quote && query.project) {
     const project = await client.project({ query: { slug: query.project } })
-    const found = project.isOk() ? project.value.quotes.find((item) => item.id === query.quote) : undefined
+    const found = project.isOk()
+      ? project.value.quotes.find((item) => item.id === query.quote && item.referenceId === referenceId)
+      : undefined
     if (found) quote = { page: found.page, exact: found.exact }
   }
 
@@ -34,7 +38,7 @@ export default async function ReferencePage({
       : ''
 
   return (
-    <main className="hypothesis-main">
+    <main className="wrap study">
       <StudyView
         id={reference.value.id}
         title={reference.value.title}
@@ -42,6 +46,10 @@ export default async function ReferencePage({
         quote={quote}
         projects={projects.isOk() ? projects.value.projects : []}
         method={method}
+        key={referenceId + '-' + query.quote}
+        updatedAt={(await loadManifest(hypothesisRoot())).documents[referenceId]?.updatedAt}
+        query={typeof query.q === 'string' ? query.q : undefined}
+        project={quote ? query.project : undefined}
       />
     </main>
   )

@@ -1,49 +1,65 @@
 import { ImportForms } from '@/components/import-forms'
 import { hypothesisClient } from '@/src/client'
-
+import Link from 'next/link'
 export const dynamic = 'force-dynamic'
 
 export default async function ImportPage() {
-  const inbox = Boolean(process.env.HYPOTHESIS_INBOX)
   const receipts = await hypothesisClient().receipts({})
   const list = receipts.isOk() ? receipts.value.receipts : []
-
+  const inbox = Boolean(process.env.HYPOTHESIS_INBOX)
   return (
-    <main className="hypothesis-main">
-      <h1>Import</h1>
-      <p className="hypothesis-meta">
-        {inbox ? 'Choose Library → Open Papers Folder and put published PDFs there. Keep them there so you can open the originals. ' : ''}
-        Patient records are prohibited. The import checks each file and holds scans for review.
+    <main className="wrap narrow">
+      <h1>Import PDFs</h1>
+      <p>
+        {inbox
+          ? 'Choose Library → Open Papers Folder and put published PDFs there. '
+          : 'Choose a published PDF or a folder of published papers. '}
+        Keep the originals in place so you can open them later.
+      </p>
+      <p className="banner">
+        Check every file before importing. Never include patient records, letters or private files. Automatic checks can
+        miss sensitive details.
       </p>
       <ImportForms inbox={inbox} canRepair={Boolean(process.env.XAI_API_KEY)} />
-      <h2>Receipts</h2>
-      {list.length === 0 ? <p>No imports yet.</p> : null}
-      {list.map((receipt, index) => (
-        <article className="hit" key={`${receipt.at}-${receipt.pdfPath}-${index}`}>
-          <h3>
-            {receipt.decision} · {receipt.title ?? receipt.pdfPath}
-          </h3>
-          <p>{receipt.detail}</p>
-          <p className="hypothesis-meta">
-            {receipt.at}
-            {receipt.pages != null ? ` · ${receipt.pages} pages` : ''}
-            {receipt.id ? ` · ${receipt.id}` : ''}
-          </p>
-          <p className="hypothesis-meta">
-            pdftotext {receipt.toolchain.pdftotext ?? 'missing'} · pdfinfo {receipt.toolchain.pdfinfo ?? 'missing'} · qmd{' '}
-            {receipt.toolchain.qmd ?? 'missing'} · {receipt.toolchain.recognizers}
-          </p>
-          {receipt.findings.length > 0 ? (
-            <ul>
-              {receipt.findings.map((finding) => (
-                <li key={`${finding.rule}-${finding.detail}`}>
-                  {finding.rule}: {finding.detail}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </article>
-      ))}
+      <h2>Import history</h2>
+      {!list.length && <p>No imports yet.</p>}
+      {list.map((receipt, i) => {
+        const { decision, title, id, at } = receipt
+        const accepted = decision === 'study' || decision === 'unchanged'
+        return (
+          <article className="hit" key={at + i}>
+            <h3>
+              {decision === 'refused'
+                ? 'File refused'
+                : decision === 'scan'
+                  ? 'Scan held for review'
+                  : decision === 'error'
+                    ? 'Import failed'
+                    : decision === 'study'
+                      ? 'Added'
+                      : 'Already in library'}
+            </h3>
+            {accepted && id && <Link href={'/references/' + id}>{title || id}</Link>}
+            {decision === 'refused' ? (
+              <p>Nothing copied or indexed. File details are hidden.</p>
+            ) : (
+              <>
+                {decision === 'scan' && <p>Try a PDF with selectable text. This scan is outside the search index.</p>}
+                <details>
+                  <summary>Receipt details</summary>
+                  <p>{receipt.detail}</p>
+                  <small>
+                    {receipt.pages != null && receipt.pages + ' pages · '}pdftotext{' '}
+                    {receipt.toolchain.pdftotext ?? 'missing'} · pdfinfo {receipt.toolchain.pdfinfo ?? 'missing'} · qmd{' '}
+                    {receipt.toolchain.qmd ?? 'missing'} · {receipt.toolchain.recognizers}
+                  </small>
+                </details>
+              </>
+            )}
+            <small>{new Date(at).toUTCString()}</small>
+          </article>
+        )
+      })}
     </main>
   )
 }

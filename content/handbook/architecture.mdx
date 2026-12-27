@@ -1,0 +1,22 @@
+---
+title: How the library is built
+description: Three local servers, one set of handlers, and the files they share.
+---
+
+The page, the `lewis` command, and the agent tools call the same handlers. The page and the command can import and save. The agent tools on the network can only read.
+
+On this machine `lewis serve` listens on `127.0.0.1`:
+
+- port 3310 is the door Tailscale forwards to
+- port 3311 is the Next app
+- port 8787 is the MCP server
+
+Tailscale serves the path `/lewis` and strips that prefix. The app expects the prefix, so the door on 3310 puts it back. A request for `/mcp` is sent to 8787 instead. The bearer key for that server is `library/mcp-token`.
+
+Studies, the handbook, notes, and projects are markdown under `content/`. The index, the import receipts, and the graph are JSON under `library/`. qmd indexes the markdown. The name of that index is `lewis`. Cmd-K and the search box use it. Shift-Cmd-K searches this handbook on its own.
+
+A PDF becomes a study only after the clinical gate and a check that every kept sentence is in the Poppler text of that page. The layout step may reorder columns. It may not add words. The receipt in `library/receipts.json` is the record of the decision, including a refusal.
+
+A project is a folder: `project.mdx` for the document and `quotes.json` for the saved hits and quotes. The appendix is built when the project is opened. A quote that is not an exact span of the page is not stored.
+
+The longer map, including ports, file names, and the import steps, is `ARCHITECTURE.md` in the repository.

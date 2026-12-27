@@ -1,0 +1,39 @@
+{
+  "name": "lewis",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/cli.ts serve",
+    "test": "vitest run",
+    "build": "LEWIS_SKIP_INDEX=1 next build",
+    "lewis": "tsx src/cli.ts"
+  },
+  "bin": {
+    "lewis": "./bin/lewis"
+  },
+  "dependencies": {
+    "@eddy-works/never-rest": "^0.7.0",
+    "@grok/sdk": "^0.2.17",
+    "cmdk": "^1.1.1",
+    "fumadocs-core": "^17.0.7",
+    "fumadocs-mdx": "^16.1.7",
+    "fumadocs-ui": "^17.0.7",
+    "neverthrow": "^8.2.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/mdx": "^2.0.14",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

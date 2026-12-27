@@ -1,0 +1,15 @@
+node_modules
+tools/.venv
+.next
+.source
+library
+content/references/**
+!content/references/.gitkeep
+content/notes/**
+!content/notes/.gitkeep
+content/projects/**
+!content/projects/.gitkeep
+*.tsbuildinfo
+.DS_Store
+.env
+.env.local

@@ -1,0 +1,225 @@
+import { z } from 'zod'
+import type { ContractDef } from '@eddy-works/never-rest/contract'
+
+const finding = z.object({
+  rule: z.string(),
+  detail: z.string(),
+})
+
+const toolchain = z.object({
+  pdftotext: z.string().nullable(),
+  pdfinfo: z.string().nullable(),
+  qmd: z.string().nullable(),
+  recognizers: z.string(),
+})
+
+export const receiptSchema = z.object({
+  at: z.string(),
+  pdfPath: z.string(),
+  id: z.string().nullable(),
+  sha256: z.string().nullable(),
+  pages: z.number().nullable(),
+  title: z.string().nullable(),
+  decision: z.enum(['study', 'scan', 'refused', 'unchanged', 'error']),
+  findings: z.array(finding),
+  toolchain,
+  detail: z.string(),
+})
+
+const hitSchema = z.object({
+  title: z.string(),
+  href: z.string(),
+  snippet: z.string(),
+  score: z.number(),
+  collection: z.string(),
+  file: z.string(),
+  page: z.number().nullable(),
+})
+
+const indexSchema = z.object({
+  lastIndexedAt: z.string().nullable(),
+  documents: z.number(),
+  ok: z.boolean(),
+  reason: z.string().nullable(),
+  detail: z.string().nullable(),
+  rebuilt: z.boolean(),
+})
+
+const quoteSchema = z.object({
+  id: z.string(),
+  referenceId: z.string(),
+  page: z.number(),
+  exact: z.string(),
+  prefix: z.string(),
+  suffix: z.string(),
+})
+
+const appendixSchema = z.object({
+  referenceId: z.string(),
+  title: z.string(),
+  sha256: z.string().nullable(),
+  pdf: z.string().nullable(),
+  consulted: z.boolean(),
+  quoted: z.array(z.object({ id: z.string(), page: z.number(), exact: z.string() })),
+})
+
+const graphNode = z.object({
+  id: z.string(),
+  title: z.string(),
+  kind: z.enum(['reference', 'note', 'handbook', 'project', 'citation']),
+  href: z.string().nullable(),
+})
+
+const graphEdge = z.object({
+  from: z.string(),
+  to: z.string(),
+  kind: z.string(),
+  origin: z.enum(['extracted', 'manual', 'quote']),
+})
+
+export const contract = {
+  status: {
+    method: 'GET',
+    path: '/status',
+    output: z.object({
+      references: z.number(),
+      projects: z.number(),
+      failures: z.number(),
+      lastIndexedAt: z.string().nullable(),
+      indexOk: z.boolean(),
+      indexDetail: z.string().nullable(),
+      qmdCli: z.string(),
+    }),
+    errors: {},
+  },
+  search: {
+    method: 'GET',
+    path: '/search',
+    query: z.object({
+      q: z.string().min(1),
+      limit: z.string().optional(),
+    }),
+    output: z.object({
+      query: z.string(),
+      engine: z.literal('qmd'),
+      hits: z.array(hitSchema),
+      index: indexSchema,
+    }),
+    errors: { search_unavailable: 503 },
+  },
+  ingest: {
+    method: 'POST',
+    path: '/ingest',
+    body: z.object({ path: z.string().min(1) }),
+    output: z.object({ receipts: z.array(receiptSchema) }),
+    errors: { ingest_failed: 400 },
+  },
+  receipts: {
+    method: 'GET',
+    path: '/receipts',
+    output: z.object({ receipts: z.array(receiptSchema) }),
+    errors: {},
+  },
+  repair: {
+    method: 'POST',
+    path: '/repair',
+    output: z.object({ receipts: z.array(receiptSchema) }),
+    errors: { repair_failed: 503 },
+  },
+  reindex: {
+    method: 'POST',
+    path: '/reindex',
+    output: indexSchema,
+    errors: { index_failed: 503 },
+  },
+  graph: {
+    method: 'GET',
+    path: '/graph',
+    output: z.object({ nodes: z.array(graphNode), edges: z.array(graphEdge) }),
+    errors: {},
+  },
+  createProject: {
+    method: 'POST',
+    path: '/projects',
+    body: z.object({ title: z.string().min(1) }),
+    output: z.object({ slug: z.string(), title: z.string() }),
+    success: 201,
+    errors: { conflict: 409, invalid: 400 },
+  },
+  saveHit: {
+    method: 'POST',
+    path: '/hits',
+    body: z.object({
+      project: z.string().min(1),
+      referenceId: z.string().min(1),
+      title: z.string(),
+      snippet: z.string(),
+      page: z.number().nullable(),
+    }),
+    output: z.object({ project: z.string(), referenceId: z.string() }),
+    errors: { not_found: 404 },
+  },
+  saveQuote: {
+    method: 'POST',
+    path: '/quotes',
+    body: z.object({
+      project: z.string().min(1),
+      referenceId: z.string().min(1),
+      page: z.number().int().positive(),
+      exact: z.string().min(1),
+    }),
+    output: quoteSchema,
+    success: 201,
+    errors: { not_found: 404, mismatch: 400 },
+  },
+  project: {
+    method: 'GET',
+    path: '/project',
+    query: z.object({ slug: z.string().min(1) }),
+    output: z.object({
+      slug: z.string(),
+      title: z.string(),
+      body: z.string(),
+      quotes: z.array(quoteSchema),
+      appendix: z.array(appendixSchema),
+    }),
+    errors: { not_found: 404 },
+  },
+  projects: {
+    method: 'GET',
+    path: '/projects',
+    output: z.object({ projects: z.array(z.object({ slug: z.string(), title: z.string() })) }),
+    errors: {},
+  },
+  reference: {
+    method: 'GET',
+    path: '/reference',
+    query: z.object({ id: z.string().min(1) }),
+    output: z.object({
+      id: z.string(),
+      title: z.string(),
+      markdown: z.string(),
+      sha256: z.string(),
+      pdf: z.string(),
+      version: z.number(),
+    }),
+    errors: { not_found: 404 },
+  },
+  createNote: {
+    method: 'POST',
+    path: '/notes',
+    body: z.object({ title: z.string().min(1), body: z.string() }),
+    output: z.object({ id: z.string(), title: z.string() }),
+    success: 201,
+    errors: { conflict: 409 },
+  },
+} as const satisfies ContractDef
+
+export const readContract = {
+  status: contract.status,
+  search: contract.search,
+  graph: contract.graph,
+  project: contract.project,
+  projects: contract.projects,
+  reference: contract.reference,
+} as const satisfies ContractDef

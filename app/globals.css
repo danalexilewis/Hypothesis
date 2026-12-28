@@ -1062,7 +1062,8 @@ main.wrap {
   .collection .columns {
     gap: 32px;
   }
-  .entry-form button,
+  .entry-form button[type='submit'],
+  .task-entry > button,
   .import-form button {
     width: 100%;
   }

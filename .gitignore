@@ -20,3 +20,4 @@ content/projects/**
 __pycache__/
 *.pyc
 Papers/
+content/todos/**

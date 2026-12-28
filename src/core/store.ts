@@ -1,5 +1,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { links } from './links'
+import { listNotes } from './notes'
 import { parseFrontmatter } from './frontmatter'
 import {
   failuresPath,
@@ -127,7 +129,7 @@ export async function buildGraph(root: string): Promise<GraphFile> {
       const target = record.target
       if (target.startsWith('doi:')) {
         if (!nodes.some((node) => node.id === target)) {
-          nodes.push({ id: target, title: target.slice(4), kind: 'citation', href: null })
+          nodes.push({ id: target, title: target.slice(4), kind: 'citation', href: '/graph#doi-' + sha256(target).slice(0,16) })
         }
         edges.push({ from: document.id, to: target, kind: 'doi', origin })
       } else {
@@ -148,6 +150,20 @@ export async function buildGraph(root: string): Promise<GraphFile> {
     for (const hit of file.hits) {
       if (seen.has(hit.referenceId)) continue
       edges.push({ from: `project:${slug}`, to: hit.referenceId, kind: 'consulted', origin: 'quote' })
+    }
+  }
+  const notes = await listNotes(root)
+  const known = new Map(nodes.map(n=>[n.href,n.id]))
+  for (const note of notes) known.set('/notes/'+note.id,'note:'+note.id)
+  for (const note of notes) {
+    const id = 'note:' + note.id
+    nodes.push({ id, title: note.title, kind: 'note', href: '/notes/' + note.id })
+    for (const h of note.highlights) {
+      if (manifest.documents[h.referenceId]) edges.push({ from: id, to: h.referenceId, kind: 'quote', origin: 'quote' })
+    }
+    for (const href of links(note.body)) {
+      const to = known.get(href) ?? known.get(href.split(/[?#]/)[0])
+      if (to) edges.push({ from: id, to, kind: 'mention', origin: 'manual' })
     }
   }
   nodes.sort((a, b) => a.title.localeCompare(b.title))

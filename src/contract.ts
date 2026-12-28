@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { passageSchema } from './core/notes'
 import type { ContractDef } from '@eddy-works/never-rest/contract'
 
 const finding = z.object({
@@ -249,7 +250,13 @@ export const contract = {
   createNote: {
     method: 'POST',
     path: '/notes',
-    body: z.object({ title: z.string().min(1), body: z.string() }),
+    body: z.object({
+      title: z.string(),
+      body: z.string(),
+      addTo: z.object({ id: z.string(), revision: z.string() }).optional(),
+      highlight: passageSchema.optional(),
+      edit: z.object({ id: z.string(), revision: z.string() }).optional(),
+    }),
     output: z.object({ id: z.string(), title: z.string() }),
     success: 201,
     errors: { conflict: 409 },

@@ -6,8 +6,9 @@ import { err, ok } from 'neverthrow'
 import { pageText } from './core/document'
 import { parseFrontmatter } from './core/frontmatter'
 import { reindex } from './core/library'
-import { notesDir, projectsDir, writeText } from './core/paths'
-import { projectSlug, saveHit, saveQuote, createProject, appendix } from './core/projects'
+import { projectsDir } from './core/paths'
+import { saveNote } from './core/notes'
+import { saveHit, saveQuote, createProject, appendix } from './core/projects'
 import { qmdService } from './services/qmd.service'
 import {
   buildGraph,
@@ -150,23 +151,13 @@ export function createHandlers(root: string): HypothesisHandlers {
       }
     },
     createNote: async ({ body }) => {
-      let id: string
       try {
-        id = projectSlug(body.title)
+        const saved = await saveNote(root, body)
+        await reindex(root, 'import')
+        return ok(saved)
       } catch (error) {
-        return err(railError('conflict', error instanceof Error ? error.message : String(error)))
+        return err(railError('conflict', error instanceof Error ? error.message : 'Could not save this note.'))
       }
-      const file = path.join(notesDir(root), `${id}.md`)
-      try {
-        await readFile(file, 'utf8')
-        return err(railError('conflict', 'A note with that name already exists.'))
-      } catch {
-        // The note is new.
-      }
-      const markdown = `---\ntitle: ${JSON.stringify(body.title)}\nkind: note\nid: ${id}\n---\n\n${body.body.trim()}\n`
-      await writeText(file, markdown)
-      await reindex(root, 'import')
-      return ok({ id, title: body.title })
     },
   }
 }

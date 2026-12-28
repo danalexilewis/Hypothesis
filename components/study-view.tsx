@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { QuoteSaver } from './quote-saver'
 import { Icon } from './icon'
+import { matchesHighlight, type Note } from '@/src/core/notes'
+import { todoUrl } from '@/src/core/links'
 import { studyPages } from './passages'
 
 export function StudyView({
@@ -13,6 +15,10 @@ export function StudyView({
   query,
   project,
   updatedAt,
+  notes,
+  sourceSha256,
+  noteId,
+  quoteIndex,
 }: {
   id: string
   title: string
@@ -23,21 +29,54 @@ export function StudyView({
   query?: string
   project?: string
   updatedAt?: string
+  notes: Note[]
+  sourceSha256: string
+  noteId?: string
+  quoteIndex: number
 }) {
   const pages = studyPages(body)
   const lead = body.split(/^## Page \d+/m)[0].trim()
   const missed = quote && !pages.some((p) => p.number === quote.page && p.text.includes(quote.exact))
-  const back = project ? '/projects/' + project : query ? '/?q=' + encodeURIComponent(query) : '/'
+  const annotations = notes
+    .flatMap((n) =>
+      n.highlights.flatMap((h, i) =>
+        h.referenceId === id
+          ? [
+              {
+                ...h,
+                href: '/notes/' + n.id + '#quote-' + i,
+                noteTitle: n.title,
+                selected: n.id === noteId && i === quoteIndex,
+                valid: matchesHighlight(h, pages.find((p) => p.number === h.page)?.text ?? '', sourceSha256),
+              },
+            ]
+          : [],
+      ),
+    )
+    .sort((a, b) => Number(b.selected) - Number(a.selected))
+  const selected = annotations.find((a) => a.selected)
+  const back = selected
+    ? selected.href
+    : project
+      ? '/projects/' + project
+      : query
+        ? '/?q=' + encodeURIComponent(query)
+        : '/'
   return (
     <article>
       <div className="between trail">
         <Link href={back}>
           <Icon name="left" />
-          {project ? 'Back to draft' : query ? 'Back to results' : 'Library'}
+          {selected ? 'Back to note' : project ? 'Back to draft' : query ? 'Back to results' : 'Library'}
         </Link>
-        <Link href={'/pdfs/' + id} target="_blank" rel="noopener noreferrer">
-          Open PDF <Icon name="external" />
-        </Link>
+        <div className="row">
+          <Link href={todoUrl('/references/' + id)}>
+            <Icon name="plus" /> Add to-do
+          </Link>
+          <Link href={'/pdfs/' + id} target="_blank" rel="noopener noreferrer">
+            Open PDF <Icon name="external" />
+          </Link>
+        </div>
       </div>
       <h1>{title}</h1>
       {lead && (
@@ -54,7 +93,17 @@ export function StudyView({
           The saved quote no longer matches page {quote.page}. Stored text: {quote.exact}
         </p>
       )}
+      {annotations.some((a) => !a.valid) && (
+        <p role="alert" className="banner">
+          A saved passage no longer matches this paper. Check the original before citing it.
+        </p>
+      )}
       <QuoteSaver
+        sourceSha256={sourceSha256}
+        notes={notes.map(({ id, title, revision }) => ({ id, title, revision }))}
+        related={notes
+          .filter((n) => n.highlights.some((h) => h.referenceId === id))
+          .map(({ id, title }) => ({ id, title }))}
         referenceId={id}
         updatedAt={updatedAt}
         projects={projects}
@@ -62,6 +111,7 @@ export function StudyView({
         project={project}
       >
         {pages.map((page) => {
+          const passages = annotations.filter((a) => a.valid && a.page === page.number)
           const exact = page.number === quote?.page ? quote.exact : null
           const start = exact ? page.text.indexOf(exact) : -1
           return (
@@ -93,17 +143,39 @@ export function StudyView({
                 const end = index + (exact || query || '').length
                 const from = Math.max(0, index)
                 const highlight = (exact ? start >= 0 : index >= 0) && end > from && from < text.length
+                const base = block.index + offset
+                const parts = new Set([0, text.length])
+                if (highlight) {
+                  parts.add(from)
+                  parts.add(Math.min(end, text.length))
+                }
+                for (const passage of passages) {
+                  const pos = passage.start - base
+                  if (pos > 0 && pos < text.length) parts.add(pos)
+                  const until = pos + passage.exact.length
+                  if (until > 0 && until < text.length) parts.add(until)
+                }
+                const cuts = Array.from(parts).sort((a, b) => a - b)
                 return (
-                  <Tag key={block.index}>
-                    {highlight ? (
-                      <>
-                        {text.slice(0, from)}
-                        <mark>{text.slice(from, end)}</mark>
-                        {text.slice(end)}
-                      </>
-                    ) : (
-                      text
-                    )}
+                  <Tag key={block.index} data-offset={base}>
+                    {cuts.slice(0, -1).map((pos, i) => {
+                      const content = text.slice(pos, cuts[i + 1])
+                      const a = passages.find((h) => h.start <= pos + base && h.start + h.exact.length > pos + base)
+                      const words = a ? (
+                        <Link
+                          key={pos}
+                          className="annotation"
+                          data-selected={a.selected}
+                          title={'Open note · ' + a.noteTitle}
+                          href={a.href}
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        content
+                      )
+                      return highlight && pos >= from && pos < end ? <mark key={pos}>{words}</mark> : words
+                    })}
                   </Tag>
                 )
               })}

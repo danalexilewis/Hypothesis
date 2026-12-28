@@ -8,7 +8,6 @@ import { Book, Icon } from './icon'
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname()
   const more = useRef<HTMLDetailsElement>(null)
-  const menuCurrent = path === '/import' || path.startsWith('/import/') || path.startsWith('/graph') || path.startsWith('/handbook')
   useEffect(() => {
     function close(e: Event) {
       if (more.current && !more.current.contains(e.target as Node)) more.current.open = false
@@ -20,16 +19,22 @@ export function Shell({ children }: { children: ReactNode }) {
       document.removeEventListener('focusin', close)
     }
   }, [])
-  function link(href: string, label: string) {
-    const active = path === href || path.startsWith(href + '/') || (href === '/' && path.startsWith('/references'))
+  function link(href: string, label: string, icon: Parameters<typeof Icon>[0]['name']) {
+    const active =
+      path === href ||
+      (href === '/' && path.startsWith('/references')) ||
+      (href === '/handbook'
+        ? path.startsWith('/handbook/') && path !== '/handbook/agents'
+        : path.startsWith(href + '/'))
     return (
       <Link
         href={href}
-        aria-current={active ? 'page' : undefined}
+        aria-current={active && href !== '/import' ? 'page' : undefined}
         onClick={() => {
           if (more.current) more.current.open = false
         }}
       >
+        <Icon name={icon} />
         {label}
       </Link>
     )
@@ -46,30 +51,35 @@ export function Shell({ children }: { children: ReactNode }) {
             Hypothesis
           </Link>
           <nav aria-label="Main">
-            {link('/', 'Library')}
-            {link('/projects', 'Projects')}
-            {link('/notes', 'Notes')}
-            {link('/searches', 'Searches')}
+            {link('/', 'Library', 'library')}
+            {link('/notes', 'Notebook', 'note')}
+            {link('/todos', 'To-dos', 'check')}
+            <details
+              ref={more}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.currentTarget.open = false
+                  e.currentTarget.querySelector('summary')?.focus()
+                }
+              }}
+            >
+              <summary>
+                <Icon name="menu" /> Menu <Icon name="down" size={14} />
+              </summary>
+              <div>
+                {link('/searches', 'Searches', 'search')}
+                {link('/projects', 'Project drafts', 'folder')}
+                {link('/graph', 'Citation graph', 'graph')}
+                {link('/handbook', 'Help', 'book')}
+                {link('/import', 'Import history', 'history')}
+                {link('/handbook/agents', 'Connect an agent', 'external')}
+              </div>
+            </details>
           </nav>
-          <details
-            className="menu"
-            ref={more}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.currentTarget.open = false
-                e.currentTarget.querySelector('summary')?.focus()
-              }
-            }}
-          >
-            <summary aria-current={menuCurrent ? 'page' : undefined}>
-              More <Icon name="down" size={14} />
-            </summary>
-            <div>
-              {link('/import', 'Import PDFs')}
-              {link('/graph', 'Citation graph')}
-              {link('/handbook', 'Handbook')}
-            </div>
-          </details>
+          <Link className="secondary" href="/import" aria-current={path === '/import' ? 'page' : undefined}>
+            <Icon name="plus" />
+            Import PDFs
+          </Link>
         </div>
       </header>
       <Commander />

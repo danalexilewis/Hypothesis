@@ -50,7 +50,8 @@ CLI commands are `ingest`, `index`, `search`, `repair`, `status`, `watch`, and `
 content/references/<id>.md          assembled study
 content/references/<id>/figures/    page images the layout tool kept
 content/handbook/*.mdx              this handbook
-content/notes/<id>.md
+content/notes/<id>.md               notebook page with optional exact quotes
+content/todos/<id>.md               local Markdown checkbox and links
 content/projects/<slug>/project.mdx
 content/projects/<slug>/quotes.json
 library/manifest.json               id → pdf path, sha256, method, version
@@ -89,15 +90,17 @@ In a source checkout, qmd is a separate binary (`~/.local/bin/qmd`, or `qmd` on 
 
 Home-page search and Cmd-K both call `GET /api/search`, which shells out to `qmd --index hypothesis search`. The handbook’s own finder is Fumadocs fuzzy search on Shift-Cmd-K (`app/api/docs-search`), and it does not use qmd.
 
-## Projects, notes, quotes
+## Notebook, to-dos and project drafts
 
 A project is a folder. `project.mdx` is the document. `quotes.json` holds saved hits and quotes. A quote is stored only when `selectorAround` finds the exact characters on that page. The record keeps the page, a short prefix and suffix, the PDF sha256, and the markdown content sha256. The document cites with `<Cite id="q_..." />`. The appendix is derived from the hits and quotes when the project is read. It is not a second file.
 
-A note is one markdown file under `content/notes`. Creating a project, a note, or a study reindexes.
+Tiptap edits a Markdown page under `content/notes`. Frontmatter stores timestamps, word count and linked items. The details panel reads linked tasks separately so completion stays current. Each saved passage in its YAML records the paper ID, title, PDF hash, page, starting offset and verbatim text. Adding a passage checks its exact position in the page text. The reader checks the position and PDF hash again before marking the words. Editing a note checks its file revision and keeps the quotes. Creating or updating a note, project or study triggers indexing.
+
+The @ picker searches titles, quoted passages and DOI citations locally. It saves regular Markdown links. A to-do is a Markdown checkbox under `content/todos`. The app reads open tasks back from disk to show them beside the linked notes and papers. To-dos are outside the four qmd collections and the MCP contract.
 
 ## Graph
 
-`buildGraph` writes `library/graph.json`. Study nodes come from the manifest. Edges come from frontmatter links: a DOI becomes a citation node, anything else points at the recorded target, and `origin` is `extracted` or `manual`. Each project node links to a study with `quote` when a quote exists and `consulted` when a hit exists without a quote.
+`buildGraph` writes `library/graph.json`. Study nodes come from the manifest. Edges come from frontmatter links: a DOI becomes a citation node, anything else points at the recorded target, and `origin` is `extracted` or `manual`. A note links to the papers it quotes and the items it mentions. Each project node links to a study with `quote` when a quote exists and `consulted` when a hit exists without a quote.
 
 ## Weekly search
 
@@ -115,7 +118,7 @@ The timer runs while this login session exists. `Persistent=true` runs a missed 
 
 ## Pages
 
-The shell links Search (`/`), Handbook, References, Projects, Notes, Graph, and Import. Handbook pages are Fumadocs MDX from `content/handbook`, loaded in `lib/source.ts`. Study pages render the assembled markdown and can save a selection into the open project.
+The main views are Library (`/`), Notebook (`/notes`) and To-dos (`/todos`). The Fumadocs notebook builds its sidebar and search from personal Markdown on disk. The app renders note text without running MDX. Help uses the bundled Fumadocs MDX from `content/handbook`. Menu also opens the citation graph, project drafts, import history and agent setup.
 
 ## What stays outside the repo
 

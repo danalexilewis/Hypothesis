@@ -2,12 +2,22 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Icon } from './icon'
+
+declare global {
+  interface Window {
+    hypothesisDesktop?: { openPapers: () => Promise<boolean> }
+  }
+}
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 
 export function ImportForms({ inbox, canRepair }: { inbox: boolean; canRepair: boolean }) {
   const router = useRouter()
+  const [desktop, setDesktop] = useState(false)
+  const [folderError, setFolderError] = useState(false)
+  useEffect(() => setDesktop(Boolean(window.hypothesisDesktop)), [])
   const [folder, setFolder] = useState(inbox ? '/papers' : '')
   const [message, setMessage] = useState('')
   const [finished, setFinished] = useState(false)
@@ -26,6 +36,10 @@ export function ImportForms({ inbox, canRepair }: { inbox: boolean; canRepair: b
   }
 
   async function ingest() {
+    if (!folder.trim()) {
+      setMessage('Enter the path to a PDF or folder.')
+      return
+    }
     setMessage('Importing…')
     const response = await fetch(`${base}/api/ingest`, {
       method: 'POST',
@@ -48,7 +62,7 @@ export function ImportForms({ inbox, canRepair }: { inbox: boolean; canRepair: b
     }
     const counts = [...totals].map(([decision, count]) => count + ' ' + names[decision]).join(' · ')
     setFinished(totals.has('study') || totals.has('unchanged'))
-    setMessage(counts ? `Finished: ${counts}.` : 'Nothing to import.')
+    setMessage(counts ? `Import complete. ${counts}.` : 'Nothing to import.')
     router.refresh()
   }
 
@@ -74,7 +88,27 @@ export function ImportForms({ inbox, canRepair }: { inbox: boolean; canRepair: b
           void run(ingest)
         }}
       >
-        {!inbox && (
+        {inbox ? (
+          <div className="folder-step">
+            <h2>1. Add PDFs to the Papers folder</h2>
+            <p>Copy published papers into this folder. Leave them there so links to the originals keep working.</p>
+            {desktop && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={async () => {
+                  const opened = await window.hypothesisDesktop?.openPapers().catch(() => false)
+                  setFolderError(!opened)
+                }}
+              >
+                <Icon name="folder" /> Open Papers folder
+              </button>
+            )}
+            {(!desktop || folderError) && (
+              <p role="status">In the desktop menu, choose Library → Open Papers Folder.</p>
+            )}
+          </div>
+        ) : (
           <label>
             Folder or PDF path (required)
             <input
@@ -87,9 +121,16 @@ export function ImportForms({ inbox, canRepair }: { inbox: boolean; canRepair: b
             />
           </label>
         )}
-        <button type="submit" disabled={busy || !folder.trim()}>
-          {inbox ? 'Import Papers folder' : 'Import PDFs'}
-        </button>
+        <div className="folder-step">
+          {inbox && <h2>2. Import the folder</h2>}
+          <p>
+            Check every file first. Never include patient records, letters or private files. Automatic checks can miss
+            sensitive details.
+          </p>
+          <button type="submit" disabled={busy}>
+            <Icon name="plus" /> {busy ? 'Working…' : inbox ? 'Import Papers folder' : 'Import PDFs'}
+          </button>
+        </div>
       </form>
       {canRepair && (
         <p>

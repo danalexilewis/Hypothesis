@@ -1,9 +1,11 @@
+import { visibleText } from '../core/links'
 import { railError } from '@eddy-works/never-rest'
 import type { LocalHandlers } from '@eddy-works/never-rest/local'
 import { err, ok } from 'neverthrow'
 import type { contract } from '../contract'
 import { ensureIndex, reindex } from '../core/library'
 import { listProjectSlugs, loadFailures, loadManifest } from '../core/store'
+import { readNote } from '../core/notes'
 import { qmdAvailable, qmdSearch } from '../core/qmd'
 
 type Actions = Pick<LocalHandlers<typeof contract, undefined>, 'status' | 'search' | 'reindex'>
@@ -36,7 +38,19 @@ export function qmdService(root: string) {
       }
       try {
         const index = await ensureIndex(root)
-        const hits = await qmdSearch(query.q, limit)
+        const matches = await qmdSearch(query.q, limit)
+        // qmd may return a filename and YAML instead of the note the reader saved.
+        const hits = await Promise.all(
+          matches.map(async (hit) => {
+            if (hit.collection !== 'notes') return hit
+            const note = await readNote(root, hit.href.slice('/notes/'.length))
+            if (!note) return hit
+            const preview = [...note.highlights.map((h) => h.exact), visibleText(note.body)].filter(Boolean).join(' · ')
+            const at = preview.toLowerCase().indexOf(query.q.toLowerCase())
+            const start = Math.max(0, at - 90)
+            return { ...hit, title: note.title, snippet: preview.slice(start, start + 260) }
+          }),
+        )
         return ok({
           query: query.q,
           engine: 'qmd' as const,

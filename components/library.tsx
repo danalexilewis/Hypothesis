@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
-import { SaveHit } from './save-hit'
+import { todoUrl } from '@/src/core/links'
 import { Icon, Book } from './icon'
 import { resultSnippet, resultUrl } from './passages'
 
@@ -72,7 +72,7 @@ export function Papers({ papers }: { papers: Paper[] }) {
         ))}
       </section>
       <aside>
-        <h2 className="sectionhead">{current ? 'Continue reading' : 'Projects'}</h2>
+        <h2 className="sectionhead">{current ? 'Continue reading' : 'Notebook'}</h2>
         {current && resume ? (
           <Link className="resume" href={'/references/' + current.id + '#page-' + resume.page}>
             <div className="plate">
@@ -87,9 +87,9 @@ export function Papers({ papers }: { papers: Paper[] }) {
           </Link>
         ) : (
           <div className="margin-note">
-            <p>Collect quotes as you read and cite them in your draft.</p>
-            <Link href="/projects" className="action">
-              Open projects <Icon name="right" />
+            <p>Select a passage in a paper to save it in your notebook.</p>
+            <Link href="/notes" className="action">
+              Open notebook <Icon name="right" />
             </Link>
           </div>
         )}
@@ -102,7 +102,7 @@ const labels: Record<string, string> = {
   references: 'Papers',
   notes: 'Notes',
   projects: 'Projects',
-  handbook: 'Handbook',
+  handbook: 'Help',
 }
 function Highlight({ text, q }: { text: string; q: string }) {
   const i = text.toLowerCase().indexOf(q.toLowerCase())
@@ -117,15 +117,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
   )
 }
 
-export function Results({
-  hits,
-  query,
-  projects,
-}: {
-  projects: { slug: string; title: string }[]
-  hits: Hit[]
-  query: string
-}) {
+export function Results({ hits, query }: { hits: Hit[]; query: string }) {
   const [filter, setFilter] = useState('')
   if (!hits.length)
     return (
@@ -139,11 +131,13 @@ export function Results({
   return (
     <>
       <div className="filters" role="group" aria-label="Filter results">
-        {['', ...Object.keys(labels)].map((key) => (
-          <button key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}>
-            {labels[key] ?? 'All'} {shown(key).length}
-          </button>
-        ))}
+        {['', ...Object.keys(labels)].map((key) =>
+          key === 'projects' && !shown(key).length ? null : (
+            <button key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}>
+              {labels[key] ?? 'All'} {shown(key).length}
+            </button>
+          ),
+        )}
       </div>
       {!shown(filter).length && (
         <p className="empty">
@@ -167,15 +161,16 @@ export function Results({
                 ? hit.page
                   ? 'Read page ' + hit.page
                   : 'Read paper'
-                : labels[hit.collection] || 'Open'}{' '}
+                : ({ notes: 'Open note', projects: 'Open project', handbook: 'Read guide' } as Record<string, string>)[
+                    hit.collection
+                  ] || 'Open'}{' '}
               <Icon name="right" />
             </span>
           </Link>
           {hit.collection === 'references' && (
-            <details>
-              <summary>Save paper to project</summary>
-              <SaveHit projects={projects} hit={hit} />
-            </details>
+            <Link className="action" href={todoUrl(hit.href)}>
+              <Icon name="plus" /> Add to-do
+            </Link>
           )}
         </article>
       ))}

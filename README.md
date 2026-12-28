@@ -1,6 +1,6 @@
 # Hypothesis
 
-A local library for published research. Import PDFs, search across papers and notes, and cite exact passages in a project. Each quote links back to its page and records the hashes of the PDF and Markdown.
+A local library for published research. Read papers, build a personal notebook and track follow-up work. Quotes link back to the exact words on the original page.
 
 ## Desktop app
 
@@ -14,9 +14,17 @@ Download the archive for your computer and extract it completely. The app includ
 
 These are development builds. The Mac bundle has a local ad hoc signature and no notarization. The Windows executable is unsigned. Linux requires a graphical desktop with Chromium sandbox support and the usual Electron system libraries.
 
-1. Choose **Library → Open Papers Folder** and put published PDFs there.
-2. Choose **Import → Import Papers folder**. Leave originals in place so PDF links keep working.
-3. Search with **Ctrl+K** or **Cmd+K**. Create a project to save exact quotes.
+1. Choose **Import PDFs → Open Papers folder** and put published PDFs there.
+2. Choose **Import Papers folder**, then **View library**. Leave originals in place so PDF links keep working.
+3. Select text on one page. Pick **New note** or an existing note, add a comment if you like, then choose **Save to notebook**.
+4. In **Notebook**, open the note and follow its page link. The highlighted words take you back to the note. Each page can hold quotes from several papers.
+5. Use **To-dos** to track follow-up work. Type `@` and part of a paper title, note, DOI or quoted passage to choose a link. You can also choose **Check citation** on a quote.
+
+The notebook is a live Fumadocs handbook built from `content/notes/`. Use the Tiptap formatting toolbar for headings, lists, emphasis and quotations. The right panel shows the word count, linked items, citations and tasks. Mentions are ordinary Markdown links. Each quote records the page, original text, character offset and PDF hash in the note’s YAML. The reader warns if the source no longer matches. To-dos are Markdown checkboxes in `content/todos/`, outside the agent search index.
+
+**Menu → Searches** opens the saved search list. A new desktop library starts with an empty list. Existing searches stay on disk.
+
+**Menu → Project drafts** keeps the existing numbered citation editor available. To save a quote for a draft, select text in a paper and expand **Use in a project draft**.
 
 **Only import published material.** Never put patient records, clinic letters or other private files in the input folder. The clinical gate catches some identifiers and cannot guarantee that a file is safe.
 

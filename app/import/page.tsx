@@ -8,21 +8,16 @@ export default async function ImportPage() {
   const list = receipts.isOk() ? receipts.value.receipts : []
   const inbox = Boolean(process.env.HYPOTHESIS_INBOX)
   return (
-    <main className="wrap narrow">
+    <main className="wrap narrow imports">
       <h1>Import PDFs</h1>
-      <p>
+      <p className="intro">
         {inbox
-          ? 'Choose Library → Open Papers Folder and put published PDFs there. '
-          : 'Choose a published PDF or a folder of published papers. '}
-        Keep the originals in place so you can open them later.
-      </p>
-      <p className="banner">
-        Check every file before importing. Never include patient records, letters or private files. Automatic checks can
-        miss sensitive details.
+          ? 'Add published papers to your searchable library.'
+          : 'Enter the path to a published PDF or folder. Keep the originals in place so you can open them later.'}
       </p>
       <ImportForms inbox={inbox} canRepair={Boolean(process.env.XAI_API_KEY)} />
-      <h2>Import history</h2>
-      {!list.length && <p>No imports yet.</p>}
+      <h2 className="history-title">Import history</h2>
+      {!list.length && <p className="meta">After import, open a paper here or search for it in the library.</p>}
       {list.map((receipt, i) => {
         const { decision, title, id, at } = receipt
         const accepted = decision === 'study' || decision === 'unchanged'

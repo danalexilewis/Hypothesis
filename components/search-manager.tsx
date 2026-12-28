@@ -51,7 +51,7 @@ export function SearchManager({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  function update(index: number, patch: Partial<FeedDraft> & Partial<Pubmed> & { kind?: Search['kind'] }) {
+  function update(index: number, patch: Partial<Draft>) {
     setSearches((current) =>
       current.map((search, item) => {
         if (item !== index) return search

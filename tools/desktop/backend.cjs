@@ -13,6 +13,13 @@ async function start() {
   for (const directory of [state, ...['Papers', 'library', 'content/references', 'content/notes', 'content/projects'].map(dir => path.join(root, dir))]) {
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
   }
+  // Keep search queries local. Never bundle a developer's editable registry.
+  const registry = path.join(root, 'watch', 'registry.json')
+  if (!fs.existsSync(registry)) {
+    fs.mkdirSync(path.dirname(registry), { recursive: true, mode: 0o700 })
+    const schedule = { weekday: 'sunday', time: '21:00', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    fs.writeFileSync(registry, JSON.stringify({ schedule, searches: [] }, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  }
   fs.cpSync(path.join(__dirname, 'handbook'), path.join(root, 'content/handbook'), { recursive: true, force: false })
   Object.assign(process.env, {
     NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
@@ -26,6 +33,8 @@ async function start() {
     PATH: bin + path.delimiter + process.env.PATH,
   })
   const config = require('./.next/required-server-files.json').config
+  // Writing cached Help pages inside the signed application invalidates its signature.
+  config.experimental.isrFlushToDisk = false
   process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(config)
   const next = require('next')({ dev: false, dir: __dirname, conf: config, hostname: '127.0.0.1' })
   await next.prepare()

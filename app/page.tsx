@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FirstPaper } from '@/components/first-paper'
 import { hypothesisClient } from '@/src/client'
 import { hypothesisRoot } from '@/src/core/paths'
 import { loadManifest } from '@/src/core/store'
@@ -43,7 +44,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           type="search"
           defaultValue={q}
           required
-          placeholder="Search the library"
+          placeholder="Search papers and notes"
           aria-label="Search library"
         />
         {q ? (
@@ -53,7 +54,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
         ) : (
           <kbd>Ctrl / ⌘ K</kbd>
         )}
-        <button aria-label="Search">
+        <button aria-label="Search" className={!q && !papers.length ? 'secondary' : undefined}>
           <span>Search</span>
           <Icon name="right" />
         </button>
@@ -63,17 +64,11 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           {result.error.message}
         </p>
       ) : q ? (
-        <Results projects={projects?.isOk() ? projects.value.projects : []} key={q} hits={hits} query={q} />
+        <Results key={q} hits={hits} query={q} />
       ) : papers.length ? (
         <Papers papers={papers} />
       ) : (
-        <section className="empty">
-          <h2>Add your first papers</h2>
-          <p>Import published PDFs to search their text and save quotes to a project.</p>
-          <Link href="/import" className="primary">
-            Import PDFs <Icon name="right" />
-          </Link>
-        </section>
+        <FirstPaper />
       )}
     </main>
   )

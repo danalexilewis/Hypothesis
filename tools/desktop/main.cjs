@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = require('electron')
 const { fork } = require('node:child_process')
 const { mkdirSync, readFileSync } = require('node:fs')
 const path = require('node:path')
@@ -63,9 +63,14 @@ async function start() {
   menu(mcp)
   window = new BrowserWindow({
     width: 1220, height: 840, minWidth: 760, minHeight: 520, title: 'Hypothesis',
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: 'library' },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, partition: 'library' },
   })
   const contents = window.webContents
+  ipcMain.handle('hypothesis:open-papers', async event => {
+    if (event.sender !== contents || event.senderFrame !== contents.mainFrame ||
+        new URL(contents.getURL()).origin !== origin) return false
+    return (await shell.openPath(path.join(root, 'Papers'))) === ''
+  })
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault()

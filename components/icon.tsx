@@ -1,4 +1,12 @@
 const paths = {
+  library: 'M3 4h4v16H3zM10 4h4v16h-4zM16 5l3-1 4 15-3 1zM3 8h4m3 8h4',
+  folder: 'M2 7V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7Zm0 3h20',
+  note: 'M5 3h14v13l-5 5H5zM14 21v-5h5M9 8h6m-6 4h5',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  graph:
+    'M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM15 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 6h6m-8 3 4 6m6-6-4 6',
+  book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6Zm0 0v14',
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
   right: 'M5 12h14m-6-6 6 6-6 6',
   left: 'M19 12H5m6-6-6 6 6 6',
   next: 'm9 6 6 6-6 6',

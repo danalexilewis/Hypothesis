@@ -1,0 +1,97 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import type { Target } from '@/src/core/links'
+import Link from 'next/link'
+import type { Note } from '@/src/core/notes'
+import { useRouter } from 'next/navigation'
+import { useState, type FormEvent } from 'react'
+import { Icon } from './icon'
+
+const VisualEditor = dynamic(() => import('./visual-editor'), { ssr: false })
+
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
+
+export function CreateEntry({
+  kind,
+  targets = [],
+  onChange,
+  note: current,
+}: {
+  kind: 'note' | 'project'
+  targets?: Target[]
+  onChange?: (body: string) => void
+  note?: Note
+}) {
+  const router = useRouter()
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const note = kind === 'note'
+  const label = note ? 'Note title' : 'Project title'
+  const segment = note ? 'notes' : 'projects'
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = new FormData(event.currentTarget)
+    const title = String(form.get('title') ?? '').trim()
+    if (note && !form.has('body')) return
+    const body = String(form.get('body') ?? '')
+    const edit = current ? { id: current.id, revision: current.revision } : undefined
+    if (!title || (note && !current?.highlights.length && !body.trim())) {
+      setMessage(note ? 'Enter a title and some text for your note.' : 'Enter a project title.')
+      return
+    }
+    setMessage('')
+    setBusy(true)
+    try {
+      const response = await fetch(base + '/api/' + segment, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(note ? { title, body, edit } : { title }),
+      })
+      const payload = await response.json()
+      const id = note ? payload.id : payload.slug
+      if (!response.ok || !id) {
+        setMessage(payload.message ?? 'Could not save. Try again.')
+        setBusy(false)
+        return
+      }
+      router.push('/' + segment + '/' + id)
+      router.refresh()
+    } catch {
+      setMessage('Could not reach your library. Check your connection and try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className={'entry-form' + (note ? ' note-editor' : '')} onSubmit={create} aria-busy={busy}>
+      {!note && <h2>New project</h2>}
+      <label>
+        {label} <span>(required)</span>
+        <input
+          required
+          name="title"
+          defaultValue={current?.title}
+          className="field"
+          aria-label={label}
+          placeholder={note ? 'e.g. Questions for journal club' : 'e.g. Literature review'}
+        />
+      </label>
+      {note && <VisualEditor targets={targets} initial={current?.body} onChange={onChange!} />}
+      {message && <p role="alert">{message}</p>}
+      <div className="row">
+        <button type="submit" disabled={busy}>
+          <Icon name={note ? 'check' : 'plus'} />
+          {busy ? 'Saving…' : note ? 'Save note' : 'Create project'}
+        </button>
+        {note && (
+          <Link className="action" href={current ? '/notes/' + current.id : '/notes'}>
+            Cancel
+          </Link>
+        )}
+      </div>
+    </form>
+  )
+}

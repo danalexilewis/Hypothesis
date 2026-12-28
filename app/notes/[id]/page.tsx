@@ -1,31 +1,94 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { parseFrontmatter } from '@/src/core/frontmatter'
-import { hypothesisRoot, notesDir } from '@/src/core/paths'
+import { DocsBody, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page'
+import { LinkedText } from '@/components/linked-text'
+import { Connections } from '@/components/connections'
+import { todoUrl } from '@/src/core/links'
+import { fromMarkdown } from 'mdast-util-from-markdown'
+import { toString } from 'mdast-util-to-string'
+import { NoteWorkspace } from '@/components/note-workspace'
+import { Icon } from '@/components/icon'
+import { notebook, targets } from '@/lib/notebook'
 
 export const dynamic = 'force-dynamic'
 
-const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-export default async function NotePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function NotePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ edit?: string }>
+}) {
   const { id } = await params
-  if (!ID.test(id)) notFound()
-  let raw: string
-  try {
-    raw = await readFile(path.join(notesDir(hypothesisRoot()), `${id}.md`), 'utf8')
-  } catch {
-    notFound()
-  }
-  const parsed = parseFrontmatter(raw)
-  const title = typeof parsed?.data.title === 'string' ? parsed.data.title : id
-
+  const { notes } = await notebook()
+  const note = notes.find((n) => n.id === id)
+  if (!note) notFound()
+  const edit = (await searchParams).edit === '1'
+  const outline = edit
+    ? []
+    : fromMarkdown(note.body).children.flatMap((node) =>
+        node.type === 'heading' ? [{ title: toString(node), url: '#section-' + node.position?.start.line }] : [],
+      )
   return (
-    <main className="wrap narrow">
-      <h1>{title}</h1>
-      {(parsed?.body ?? raw).split(/\n\n+/).map((paragraph, index) => (
-        <p key={index}>{paragraph}</p>
-      ))}
-    </main>
+    <DocsPage full footer={{ enabled: !edit }} breadcrumb={{ enabled: false }}>
+      <div className="wrap notebook-content has-details">
+        <div className="between note-tools">
+          <Link className="action" href="/notes">
+            <Icon name="left" /> All notes
+          </Link>
+          {!edit && (
+            <Link className="secondary" href={'/notes/' + id + '?edit=1'}>
+              Edit note
+            </Link>
+          )}
+        </div>
+        <DocsTitle>{edit ? 'Edit note' : note.title}</DocsTitle>
+        <NoteWorkspace
+          key={note.revision + String(edit)}
+          note={note}
+          edit={edit}
+          outline={outline}
+          targets={(await targets()).filter((t) => t.href !== '/notes/' + id)}
+          connections={<Connections href={'/notes/' + id} compact />}
+        >
+          {!edit && (
+            <DocsBody>
+              <LinkedText body={note.body} />
+              {!note.body && (
+                <Link className="action" href={'/notes/' + id + '?edit=1'}>
+                  Add your thoughts <Icon name="right" />
+                </Link>
+              )}
+            </DocsBody>
+          )}
+          {note.highlights.map((highlight, i) => (
+            <aside className="margin-note source-note" key={i} id={'quote-' + i}>
+              <div className="between">
+                <h2>Quote {i + 1}</h2>
+                <Link className="action" href={todoUrl('/notes/' + id + '#quote-' + i)}>
+                  <Icon name="plus" /> Check citation
+                </Link>
+              </div>
+              <blockquote>“{highlight.exact}”</blockquote>
+              <Link
+                className="action"
+                href={
+                  '/references/' +
+                  highlight.referenceId +
+                  '?note=' +
+                  id +
+                  '&quoteIndex=' +
+                  i +
+                  '#page-' +
+                  highlight.page
+                }
+              >
+                {highlight.title} · Page {highlight.page} <Icon name="right" />
+              </Link>
+            </aside>
+          ))}
+        </NoteWorkspace>
+      </div>
+    </DocsPage>
   )
 }

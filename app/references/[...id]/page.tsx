@@ -1,3 +1,5 @@
+import { notebook } from '@/lib/notebook'
+import { Connections } from '@/components/connections'
 import { loadManifest } from '@/src/core/store'
 import { hypothesisRoot } from '@/src/core/paths'
 import { notFound } from 'next/navigation'
@@ -12,7 +14,7 @@ export default async function ReferencePage({
   searchParams,
 }: {
   params: Promise<{ id: string[] }>
-  searchParams: Promise<{ quote?: string; project?: string; q?: string }>
+  searchParams: Promise<{ quote?: string; project?: string; q?: string; note?: string; quoteIndex?: string }>
 }) {
   const { id } = await params
   const query = await searchParams
@@ -30,6 +32,7 @@ export default async function ReferencePage({
     if (found) quote = { page: found.page, exact: found.exact }
   }
 
+  const { notes } = await notebook()
   const projects = await client.projects({})
   const parsed = parseFrontmatter(reference.value.markdown)
   const method =
@@ -44,13 +47,18 @@ export default async function ReferencePage({
         title={reference.value.title}
         body={parsed?.body ?? reference.value.markdown}
         quote={quote}
+        notes={notes}
+        sourceSha256={reference.value.sha256}
+        noteId={query.note}
+        quoteIndex={Number(query.quoteIndex)}
         projects={projects.isOk() ? projects.value.projects : []}
         method={method}
-        key={referenceId + '-' + query.quote}
+        key={[referenceId, query.quote, query.note, query.quoteIndex].join('-')}
         updatedAt={(await loadManifest(hypothesisRoot())).documents[referenceId]?.updatedAt}
         query={typeof query.q === 'string' ? query.q : undefined}
         project={quote ? query.project : undefined}
       />
+      <Connections href={'/references/' + referenceId} />
     </main>
   )
 }

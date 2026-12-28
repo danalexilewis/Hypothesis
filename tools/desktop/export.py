@@ -159,6 +159,7 @@ def build(name):
             "name": "hypothesis", "productName": "Hypothesis", "version": "1.0.0", "main": "main.cjs",
         }))
         shutil.copy2(HERE / "main.cjs", shell)
+        shutil.copy2(HERE / "preload.cjs", shell)
         run("node", HERE / "package.mjs", shell, OUT, CACHE, ELECTRON, system, arch)
     folder = OUT / ("Hypothesis-" + target)
     resources = folder / ("Hypothesis.app/Contents/Resources" if name == "mac" else "resources")

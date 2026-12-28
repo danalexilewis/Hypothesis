@@ -63,6 +63,47 @@ const appendixSchema = z.object({
   quoted: z.array(z.object({ id: z.string(), page: z.number(), exact: z.string() })),
 })
 
+const weekday = z.enum(['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'])
+
+const watchFeed = z.object({
+  id: z.string(),
+  kind: z.literal('feed'),
+  url: z.string(),
+  allow: z.array(z.string()),
+  withinDays: z.number(),
+  titleIncludes: z.array(z.string()),
+  enabled: z.boolean(),
+})
+
+const watchPubmed = z.object({
+  id: z.string(),
+  kind: z.literal('pubmed'),
+  query: z.string(),
+  retmax: z.number(),
+  reldate: z.number(),
+  enabled: z.boolean(),
+})
+
+const watchRegistry = z.object({
+  schedule: z.object({
+    weekday,
+    time: z.string(),
+    timezone: z.string(),
+  }),
+  searches: z.array(z.discriminatedUnion('kind', [watchFeed, watchPubmed])),
+})
+
+const watchReport = z.object({
+  id: z.string(),
+  kind: z.enum(['feed', 'pubmed']),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  staged: z.number(),
+  undated: z.number(),
+  outsideWindow: z.number(),
+  titleSkipped: z.number(),
+})
+
 const graphNode = z.object({
   id: z.string(),
   title: z.string(),
@@ -212,6 +253,30 @@ export const contract = {
     output: z.object({ id: z.string(), title: z.string() }),
     success: 201,
     errors: { conflict: 409 },
+  },
+  watches: {
+    method: 'GET',
+    path: '/watches',
+    output: watchRegistry,
+    errors: { invalid: 400 },
+  },
+  saveWatches: {
+    method: 'POST',
+    path: '/watches',
+    body: watchRegistry,
+    output: watchRegistry,
+    errors: { invalid: 400 },
+  },
+  runWatches: {
+    method: 'POST',
+    path: '/watches/run',
+    output: z.object({
+      stamp: z.string(),
+      startedAt: z.string(),
+      finishedAt: z.string(),
+      searches: z.array(watchReport),
+    }),
+    errors: { watch_failed: 500 },
   },
 } as const satisfies ContractDef
 

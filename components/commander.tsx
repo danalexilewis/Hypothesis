@@ -95,8 +95,9 @@ export function Commander() {
               <Command.Item onSelect={() => go('/handbook')}>Handbook</Command.Item>
               <Command.Item onSelect={() => go('/notes')}>Notes</Command.Item>
               <Command.Item onSelect={() => go('/projects')}>Projects</Command.Item>
+              <Command.Item onSelect={() => go('/searches')}>Searches</Command.Item>
               <Command.Item onSelect={() => go('/graph')}>Graph</Command.Item>
-              <Command.Item onSelect={() => go('/import')}>Import</Command.Item>
+              <Command.Item onSelect={() => go('/import')}>Import PDFs</Command.Item>
             </Command.Group>
           </Command.List>
         </Command>

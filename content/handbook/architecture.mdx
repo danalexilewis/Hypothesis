@@ -21,4 +21,6 @@ A PDF becomes a study only after the clinical gate and a check that every kept s
 
 A project is a folder: `project.mdx` for the document and `quotes.json` for the saved hits and quotes. The appendix is built when the project is opened. A quote that is not an exact span of the page is not stored.
 
+Searches in the header edits the weekly list in `watch/registry.json`. The default run is Sunday at 21:00, New Zealand time. The run writes `ingestion/<timestamp>/` and points `ingestion/latest.json` at it. That folder is a source of records. It is not part of the library until a PDF is imported.
+
 The longer map, including ports, file names, and the import steps, is `ARCHITECTURE.md` in the repository.

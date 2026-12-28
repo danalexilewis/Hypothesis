@@ -16,6 +16,7 @@ import {
   readProjectFile,
 } from './core/store'
 import type { contract } from './contract'
+import { readRegistry, runWatch, writeRegistry } from './core/watch'
 import { pdfService } from './services/pdf.service'
 
 type HypothesisHandlers = LocalHandlers<typeof contract, undefined>
@@ -120,6 +121,33 @@ export function createHandlers(root: string): HypothesisHandlers {
         pdf: document.pdfPath,
         version: document.version,
       })
+    },
+    watches: async () => {
+      try {
+        return ok(await readRegistry(root))
+      } catch (error) {
+        return err(railError('invalid', error instanceof Error ? error.message : String(error)))
+      }
+    },
+    saveWatches: async ({ body }) => {
+      try {
+        return ok(await writeRegistry(root, body))
+      } catch (error) {
+        return err(railError('invalid', error instanceof Error ? error.message : String(error)))
+      }
+    },
+    runWatches: async () => {
+      try {
+        const result = await runWatch({ root })
+        return ok({
+          stamp: result.stamp,
+          startedAt: result.startedAt,
+          finishedAt: result.finishedAt,
+          searches: result.searches,
+        })
+      } catch (error) {
+        return err(railError('watch_failed', error instanceof Error ? error.message : String(error)))
+      }
     },
     createNote: async ({ body }) => {
       let id: string

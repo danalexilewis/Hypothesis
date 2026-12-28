@@ -1,0 +1,38 @@
+{
+  "schedule": {
+    "weekday": "sunday",
+    "time": "21:00",
+    "timezone": "Pacific/Auckland"
+  },
+  "searches": [
+    {
+      "id": "pubmed-thyroid",
+      "kind": "pubmed",
+      "query": "thyroid[tiab]",
+      "retmax": 25,
+      "reldate": 8
+    },
+    {
+      "id": "hhs-federal-register",
+      "kind": "feed",
+      "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions[agencies][]=health-and-human-services-department",
+      "allow": ["www.federalregister.gov"],
+      "withinDays": 8
+    },
+    {
+      "id": "who-news",
+      "kind": "feed",
+      "url": "https://www.who.int/rss-feeds/news-english.xml",
+      "allow": ["www.who.int"],
+      "withinDays": 8
+    },
+    {
+      "id": "uk-legislation",
+      "kind": "feed",
+      "url": "https://www.legislation.gov.uk/new/data.feed",
+      "allow": ["www.legislation.gov.uk"],
+      "withinDays": 8,
+      "titleIncludes": ["health", "medicin", "nhs", "pharma", "thyroid", "clinical"]
+    }
+  ]
+}

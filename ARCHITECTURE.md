@@ -40,7 +40,7 @@ Next is production mode after `npm run build`. The build sets `HYPOTHESIS_SKIP_I
 
 `readContract` is status, search, graph, projects, project, and reference. Ingest, repair, reindex, creating a project or note, and saving a hit or quote stay on this machine. The MCP server checks the bearer with a constant-time compare and answers `initialize`, `tools/list`, `ping`, and `tools/call`.
 
-CLI commands are `ingest`, `index`, `search`, `repair`, `status`, and `serve`. `bin/hypothesis` activates mise, then runs `src/cli.ts`.
+CLI commands are `ingest`, `index`, `search`, `repair`, `status`, `watch`, and `serve`. `bin/hypothesis` activates mise, then runs `src/cli.ts`.
 
 ## Disk
 
@@ -98,6 +98,16 @@ A note is one markdown file under `content/notes`. Creating a project, a note, o
 ## Graph
 
 `buildGraph` writes `library/graph.json`. Study nodes come from the manifest. Edges come from frontmatter links: a DOI becomes a citation node, anything else points at the recorded target, and `origin` is `extracted` or `manual`. Each project node links to a study with `quote` when a quote exists and `consulted` when a hit exists without a quote.
+
+## Weekly search
+
+The Searches page edits `watch/registry.json`. `hypothesis watch` reads that file and runs each enabled search, one after another, in this process. The schedule in that file is Sunday 21:00 Pacific/Auckland unless it is edited. `hypothesis watch install` writes the user timer `hypothesis-watch.timer` from the schedule and enables it. A search can change without reinstalling. A new weekday or time needs install again.
+
+A finished run is a folder `ingestion/<UTC stamp>/`. `ingestion/latest.json` names that folder only after `run.json` is written. Each search has `<stamp>/<id>/items.json` with `id`, `title`, `url`, `publishedAt`, and `summary`. A search that fails is recorded there and the remaining searches still run. These files are a source another reader can pick up. They are not studies. `hypothesis ingest` is still the import.
+
+A feed search fetches its URL with GET. A redirect is followed only when the next host is on that search’s `allow` list. Items with no date, items older than `withinDays`, and items whose titles miss `titleIncludes` are counted and not staged. A PubMed search calls `eutils.ncbi.nlm.nih.gov` only, limited by `reldate` and `retmax`.
+
+The timer runs while this login session exists. `Persistent=true` runs a missed Sunday once the session is back.
 
 ## Repair
 

@@ -14,8 +14,9 @@ const env = { ...process.env, HYPOTHESIS_TEST_HOME: profile }
 delete env.ELECTRON_RUN_AS_NODE
 
 async function record() {
+  const bundle = path.resolve('library/desktop/Hypothesis-darwin-arm64/Hypothesis.app')
   const app = await _electron.launch({
-    executablePath: path.resolve('library/desktop/Hypothesis-darwin-arm64/Hypothesis.app/Contents/MacOS/Hypothesis'),
+    executablePath: path.join(bundle, 'Contents/MacOS/Hypothesis'),
     args: [],
     env,
     recordVideo: { dir: out, size: { width: 1220, height: 816 } },
@@ -214,6 +215,7 @@ doc.save(sys.argv[1])
     await nav('Menu').click()
     await nav('Help').click()
     await page.waitForURL('**/hypothesis/handbook')
+    await page.getByRole('heading', { name: 'Keep a passage' }).waitFor()
     await wait(900)
     await capture('help')
     console.log('Verified linked to-dos, quote on an existing page and return to the exact passage')
@@ -221,6 +223,8 @@ doc.save(sys.argv[1])
     await app.close()
     fs.rmSync(profile, { force: true, recursive: true })
   }
+  execFileSync('codesign', ['--verify', '--deep', '--strict', bundle])
+  console.log('Verified the Mac signature after opening Help')
 }
 record().catch((error) => {
   console.error(error.message)

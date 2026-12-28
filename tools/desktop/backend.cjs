@@ -33,6 +33,8 @@ async function start() {
     PATH: bin + path.delimiter + process.env.PATH,
   })
   const config = require('./.next/required-server-files.json').config
+  // Writing cached Help pages inside the signed application invalidates its signature.
+  config.experimental.isrFlushToDisk = false
   process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(config)
   const next = require('next')({ dev: false, dir: __dirname, conf: config, hostname: '127.0.0.1' })
   await next.prepare()

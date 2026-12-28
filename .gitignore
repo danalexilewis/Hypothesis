@@ -3,6 +3,7 @@ tools/.venv
 .next
 .source
 library
+ingestion
 content/references/**
 !content/references/.gitkeep
 content/notes/**

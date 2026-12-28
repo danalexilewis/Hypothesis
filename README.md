@@ -78,7 +78,12 @@ bin/hypothesis ingest examples/pdfs
 bin/hypothesis index
 bin/hypothesis search "subclinical hypothyroidism"
 bin/hypothesis status
+bin/hypothesis watch
+bin/hypothesis watch status
+bin/hypothesis watch install
 ```
+
+`hypothesis watch` runs the searches in `watch/registry.json` and writes `ingestion/<timestamp>/`. The install command enables the weekly timer from the schedule in that file.
 
 `npm run test:corpus -- --extended` adds seven public PDFs on the first run and checks each download against [the fixture manifest](examples/corpus.json). Conversions run in a temporary library. See the [conversion report](docs/layout-assembly-report.md) for results and limitations.
 

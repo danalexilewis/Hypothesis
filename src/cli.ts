@@ -4,6 +4,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { hypothesisClient } from './client'
 import { hypothesisRoot } from './core/paths'
+import { enableWatchTimer, installWatch, readRegistry, runWatch, watchStatus } from './core/watch'
 import { startMcp } from './mcp'
 import { startProxy } from './prefix-proxy'
 
@@ -14,6 +15,7 @@ hypothesis index
 hypothesis search <query>
 hypothesis repair
 hypothesis status
+hypothesis watch [run|status|install]
 hypothesis serve [--dev] [--publish]
 
 serve listens on 127.0.0.1 only. Use --publish to set up Tailscale Serve and Works.
@@ -63,12 +65,37 @@ async function main() {
     console.log(JSON.stringify(result.value, null, 2))
     return
   }
+  if (command === 'watch') {
+    await watch(root, args[0])
+    return
+  }
   if (command === 'serve') {
     await serve(root, args.includes('--dev'), args.includes('--publish') && !args.includes('--no-publish'))
     return
   }
   console.log(help)
   if (command && command !== 'help' && command !== '--help') process.exitCode = 1
+}
+
+async function watch(root: string, sub: string | undefined) {
+  if (sub === 'status') {
+    console.log(await watchStatus(root))
+    return
+  }
+  if (sub === 'install') {
+    const registry = await readRegistry(root)
+    await installWatch(root)
+    await enableWatchTimer()
+    console.log(`Timer: ${registry.schedule.weekday} ${registry.schedule.time} ${registry.schedule.timezone}`)
+    console.log('Unit: hypothesis-watch.timer')
+    return
+  }
+  if (sub && sub !== 'run') throw new Error('Use hypothesis watch, hypothesis watch status, or hypothesis watch install.')
+  const result = await runWatch({ root })
+  console.log(result.dir)
+  for (const search of result.searches) {
+    console.log(`${search.ok ? search.staged : 'failed'}\t${search.id}${search.error ? `\t${search.error}` : ''}`)
+  }
 }
 
 async function serve(root: string, dev: boolean, shouldPublish: boolean) {

@@ -8,6 +8,7 @@ import { Book, Icon } from './icon'
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname()
   const more = useRef<HTMLDetailsElement>(null)
+  const menuCurrent = path === '/import' || path.startsWith('/import/') || path.startsWith('/graph') || path.startsWith('/handbook')
   useEffect(() => {
     function close(e: Event) {
       if (more.current && !more.current.contains(e.target as Node)) more.current.open = false
@@ -48,29 +49,27 @@ export function Shell({ children }: { children: ReactNode }) {
             {link('/', 'Library')}
             {link('/projects', 'Projects')}
             {link('/notes', 'Notes')}
-            <details
-              ref={more}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.currentTarget.open = false
-                  e.currentTarget.querySelector('summary')?.focus()
-                }
-              }}
-            >
-              <summary>
-                More <Icon name="down" size={14} />
-              </summary>
-              <div>
-                {link('/graph', 'Citation graph')}
-                {link('/handbook', 'Handbook')}
-                {link('/import', 'Import history')}
-              </div>
-            </details>
+            {link('/searches', 'Searches')}
           </nav>
-          <Link className="secondary" href="/import">
-            <Icon name="plus" />
-            Import PDFs
-          </Link>
+          <details
+            className="menu"
+            ref={more}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.currentTarget.open = false
+                e.currentTarget.querySelector('summary')?.focus()
+              }
+            }}
+          >
+            <summary aria-current={menuCurrent ? 'page' : undefined}>
+              More <Icon name="down" size={14} />
+            </summary>
+            <div>
+              {link('/import', 'Import PDFs')}
+              {link('/graph', 'Citation graph')}
+              {link('/handbook', 'Handbook')}
+            </div>
+          </details>
         </div>
       </header>
       <Commander />

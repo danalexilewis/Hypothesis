@@ -92,7 +92,7 @@ for name in ['paper','scan','refusal']:
     await page.locator('.paper-row').waitFor()
     assert.equal(await page.locator('.paper-row').count(), 1)
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Sources' }).click()
-    const source = page.locator('.notebook-group a').first()
+    const source = page.locator('.notebook-group .note-list a').first()
     await source.waitFor()
     const sourceResults = await page.request.get('http://127.0.0.1:' + server.address().port + '/hypothesis/api/reference-search?query=thyroid')
     assert((await sourceResults.json()).some(hit => hit.content.includes('thyroid')))

@@ -8,11 +8,7 @@ import type { Target } from '@/src/core/links'
 export const notebook = cache(async () => {
   const root = hypothesisRoot()
   const notes = await listNotes(root)
-  const groups = [
-    { title: 'Notes', notes: notes.filter((n) => !n.highlights.length) },
-    { title: 'With quotes', notes: notes.filter((n) => n.highlights.length) },
-  ].filter((group) => group.notes.length)
-  return { notes, groups }
+  return { notes }
 })
 
 export const targets = cache(async () => {

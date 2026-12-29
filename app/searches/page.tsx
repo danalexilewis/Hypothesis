@@ -1,3 +1,4 @@
+import { PageBar, BackLink } from '@/components/page-bar'
 import { SearchManager } from '@/components/search-manager'
 import { hypothesisRoot } from '@/src/core/paths'
 import { readLatestRun, readRegistry } from '@/src/core/watch'
@@ -14,12 +15,19 @@ export default async function SearchesPage() {
     message = error instanceof Error ? error.message : String(error)
   }
   const latest = await readLatestRun(root).catch(() => null)
-  return (
-    <main className="wrap narrow">
-      <h1>Searches</h1>
-      <p>The list runs on the schedule below. A finished run is staged as a source of records. It is not part of the library until a PDF is imported.</p>
-      {message ? <p className="banner">{message}</p> : null}
-      {registry ? <SearchManager key={JSON.stringify(registry)} initial={registry} latest={latest} /> : null}
-    </main>
+  return registry ? (
+    <SearchManager key={JSON.stringify(registry)} initial={registry} latest={latest} />
+  ) : (
+    <>
+      <PageBar>
+        <BackLink href="/?view=findings">Findings</BackLink>
+      </PageBar>
+      <main className="wrap narrow">
+        <h1>Saved searches</h1>
+        <p className="banner" role="alert">
+          {message}
+        </p>
+      </main>
+    </>
   )
 }

@@ -1,8 +1,9 @@
 'use client'
 
+import { PageBar, ViewLinks, ImportAction } from './page-bar'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Discovery } from '@/src/core/discoveries'
 import { peerSharingEnabled } from '@/src/core/sharing-availability'
 import styles from './discovery-review.module.css'
@@ -12,7 +13,11 @@ const base = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 type ReviewItem = Discovery & { peerId?: string; deferred?: boolean; body?: string; sourceSha256?: string; sourceFormat?: 'pdf' | 'markdown' | 'text' | 'docx'; citation?: { url?: string; source?: string; publishedAt?: string } }
 type Undo = { key: string; kind: 'discovery' | 'peer-defer' } | { key: string; kind: 'peer-reject'; entry: ReviewItem }
 
-export function DiscoveryReview({ initial, latest }: { initial: Discovery[]; latest: { startedAt: string; searches: { ok: boolean; id: string; error: string | null }[] } | null }) {
+export function DiscoveryReview({ initial, latest, children, findings, unavailable }: {
+  children: ReactNode
+  findings: boolean
+  unavailable: boolean
+  initial: Discovery[]; latest: { startedAt: string; searches: { ok: boolean; id: string; error: string | null }[] } | null }) {
   const router = useRouter()
   const [items, setItems] = useState(initial)
   const [shared, setShared] = useState<ReviewItem[]>([])
@@ -102,9 +107,9 @@ export function DiscoveryReview({ initial, latest }: { initial: Discovery[]; lat
     finally { setBusy(false) }
   }, [act, busy, queue, router])
   useEffect(() => {
-    if (!item || editing) return
+    if (!findings || !item || editing) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return
+      if (event.target instanceof HTMLElement && event.target.closest('dialog, input, textarea, select, [contenteditable]')) return
       if (event.key === 'ArrowLeft') { event.preventDefault(); void review(item, 'defer') }
       if (event.key === 'ArrowUp') { event.preventDefault(); void review(item, 'reject') }
       if (event.key === 'ArrowRight') { event.preventDefault(); void review(item, 'add') }
@@ -112,10 +117,20 @@ export function DiscoveryReview({ initial, latest }: { initial: Discovery[]; lat
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [item, editing, review])
+  }, [findings, item, editing, review])
   const failures = latest?.searches.filter((search) => !search.ok) ?? []
-  return <section className={styles.section} aria-labelledby="discoveries-title">
-    <div className={styles.heading}><div><p className={styles.eyebrow}>YOUR RESEARCH</p><h1 id="discoveries-title">New findings</h1></div><Link href="/searches">Manage searches →</Link></div>
+  const bar = (
+    <PageBar actions={findings ? <Link href="/searches">Manage searches</Link> : <ImportAction />}>
+      <ViewLinks label="Library views" links={[
+        ['Overview', '/'], [queue.length ? `Findings (${queue.length})` : 'Findings', '/?view=findings'],
+      ]} current={findings ? '/?view=findings' : '/'} />
+    </PageBar>
+  )
+  if (!findings) return <>{bar}<main className="wrap">{children}</main></>
+  return <>{bar}<main className="wrap narrow">
+    <section className={styles.section} aria-labelledby="discoveries-title">
+    <h1 id="discoveries-title">New findings</h1>
+    {unavailable && <p role="alert">Saved search findings could not be loaded. Reload to try again.</p>}
     <p className={styles.subtle}>{latest ? `Last search ${formatTimestamp(latest.startedAt)}` : 'No scheduled searches have run yet.'} {failures.length ? `${failures.length} search${failures.length === 1 ? '' : 'es'} failed; earlier findings remain available.` : ''}</p>
     {failures.length ? <details><summary>Search errors</summary>{failures.map((failure) => <p key={failure.id}>{failure.id}: {failure.error}</p>)}</details> : null}
     {item ? <article className={styles.card} data-dragging={drag ? 'true' : undefined}
@@ -151,7 +166,7 @@ export function DiscoveryReview({ initial, latest }: { initial: Discovery[]; lat
         {!peer && <p><button type="button" className={styles.textButton} onClick={() => { setTitle(item.title); setUrl(item.url); setEditing(true) }}>Edit metadata</button></p>}
         <div className={styles.actions}><button type="button" disabled={busy} onClick={() => void review(item, 'defer')}>← Later</button><button type="button" disabled={busy} onClick={() => void review(item, 'reject')}>↑ Reject</button>{peer ? <button type="button" className={styles.add} disabled={busy} onClick={() => void review(item, 'add')}>Add paper →</button> : <Link id="discovery-add" href={magnet ? `/sharing?magnet=${encodeURIComponent(item.url)}&discovery=${encodeURIComponent(item.key)}&title=${encodeURIComponent(item.title)}` : `/import?discovery=${encodeURIComponent(item.key)}`} className={styles.add}>{magnet ? 'Review in Sharing →' : 'Add paper →'}</Link>}</div>
         <p className={styles.hint}>{peer ? 'Add imports the displayed Markdown.' : magnet ? 'Sharing opens the network review. This finding stays here until approved.' : 'Add opens PDF import. This finding stays here until reviewed.'} Use ← later, ↑ reject, or → add.</p></>}
-    </article> : queue.length ? <div className={styles.list}>{queue.slice(0, 5).map((entry) => <button type="button" className={styles.row} key={entry.key} onClick={() => open(entry)}><span><strong>{entry.title}</strong><small>{entry.peerId ? 'Private share' : `${entry.url.startsWith('magnet:') ? 'Torrent feed' : providerName(entry.kind)} · ${entry.source || entry.search}`} · {entry.publishedAt ? formatDate(entry.publishedAt) : 'Date unavailable'}</small></span><span aria-hidden="true">→</span></button>)}<button className={styles.review} type="button" onClick={() => open(queue[0])}>Review {queue.length} finding{queue.length === 1 ? '' : 's'} →</button></div> : <p className={styles.empty}>No findings waiting for review. New results from your scheduled searches will appear here.</p>}
+    </article> : queue.length ? <div className={styles.list}>{queue.slice(0, 5).map((entry) => <button type="button" className={styles.row} key={entry.key} onClick={() => open(entry)}><span><strong>{entry.title}</strong><small>{entry.peerId ? 'Private share' : `${entry.url.startsWith('magnet:') ? 'Torrent feed' : providerName(entry.kind)} · ${entry.source || entry.search}`} · {entry.publishedAt ? formatDate(entry.publishedAt) : 'Date unavailable'}</small></span><span aria-hidden="true">→</span></button>)}<button className={styles.review} type="button" onClick={() => open(queue[0])}>Review {queue.length} finding{queue.length === 1 ? '' : 's'} →</button></div> : !unavailable && <p className={styles.empty}>No findings waiting for review. New results from your scheduled searches will appear here.</p>}
     {undo ? <button type="button" disabled={busy} className={styles.textButton} onClick={() => {
       if (undo.kind === 'peer-defer') { setShared(current => current.map(entry => entry.key === undo.key ? { ...entry, deferred: false } : entry)); setSelected(undo.key); setUndo(null) }
       else if (undo.kind === 'peer-reject') {
@@ -163,7 +178,7 @@ export function DiscoveryReview({ initial, latest }: { initial: Discovery[]; lat
       } else void act(undo.key, 'undo')
     }}>Undo last review</button> : null}
     {message ? <p role="status">{message}</p> : null}
-  </section>
+  </section></main></>
 }
 
 function providerName(kind: Discovery['kind']) {

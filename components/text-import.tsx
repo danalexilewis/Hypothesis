@@ -60,6 +60,11 @@ export function TextImport() {
     finally { if (mounted.current) setBusy(false) }
   }
 
+  const previewPanel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (preview) previewPanel.current?.focus()
+  }, [preview])
+
   async function choose() {
     const selected = await window.hypothesisDesktop?.chooseText?.().catch(() => null)
     if (selected) await review(selected)
@@ -95,7 +100,7 @@ export function TextImport() {
       {desktop ? <button type="button" disabled={busy} onClick={() => void choose()}><Icon name="plus" /> Choose Markdown, text, or Word (.docx)</button>
         : <form className={styles.inline} onSubmit={event => { event.preventDefault(); void review(path) }}><label>Markdown, text, or Word (.docx) path<input className="field" value={path} onChange={event => setPath(event.target.value)} placeholder="/path/to/document.md" /></label><button disabled={busy}>Preview file</button></form>}
     </section>
-    {preview && <section className={styles.preview} aria-labelledby="text-preview-title">
+    {preview && <section ref={previewPanel} tabIndex={-1} className={styles.preview} aria-labelledby="text-preview-title">
       <div className={styles.previewHeader}><div><p className={styles.label}>Ready to review</p><h2 id="text-preview-title">Review document</h2></div><button type="button" className="secondary" disabled={busy} onClick={() => { void discard(); setMessage('Preview discarded.') }}>Close</button></div>
       <label>Title<input className="field" value={title} onChange={event => setTitle(event.target.value)} maxLength={1000} /></label>
       <p className={styles.meta}>{preview.format === 'markdown' ? 'Markdown' : preview.format === 'docx' ? 'Word (.docx)' : 'Plain text'} · {preview.size.toLocaleString()} bytes · {preview.format === 'docx' ? 'Extracted text screened' : 'Full file screened'}</p>

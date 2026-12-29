@@ -40,9 +40,9 @@ export function FirstPaper() {
       <div className="welcome">
         <div>
           <h2 id="first-title">Start with a paper</h2>
-          <p>Import a published PDF to read it here and search its full text. Your files stay on this computer.</p>
-          <Link href="/import" className="primary">
-            <Icon name="plus" /> Import sources
+          <p>Choose Import sources to add a PDF, Word document, Markdown or text file. Your files stay on this computer.</p>
+          <Link href="/handbook#import-sources" className="action">
+            How import works <Icon name="right" />
           </Link>
         </div>
         <PapersIllustration />

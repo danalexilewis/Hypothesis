@@ -1,5 +1,6 @@
 'use client'
 
+import { PageBar, ViewSwitch } from './page-bar'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -27,6 +28,30 @@ type Reply = Candidate | { status: 'refused' | 'scan' | 'error' | 'changed' | 'e
 type Listing = { candidates: Candidate[]; unavailable: number; nextOffset: number | null; signature: string }
 type Discovery = { key: string; title: string; url: string }
 
+export function ImportPageViews({ history, children, showHistory, finding }: {
+  history: React.ReactNode
+  children: React.ReactNode
+  showHistory: boolean
+  finding: boolean
+}) {
+  const [view, setView] = useState(showHistory ? 'History' : 'Add sources')
+  const [opened, setOpened] = useState(!showHistory)
+  const adding = view === 'Add sources'
+  return <>
+    <PageBar actions={finding ? <Link href="/?view=findings">Back to findings</Link> : adding
+      ? <Link href="/settings?view=downloads">Folder settings</Link>
+      : <Link href="/references">Browse sources</Link>}>
+      <ViewSwitch label="Import views" options={['Add sources', 'History']} value={view}
+        onChange={next => { setOpened(true); setView(next) }} />
+    </PageBar>
+    <main className="wrap narrow imports">
+      <h1>{adding ? 'Import sources' : 'Import history'}</h1>
+      <div hidden={!adding}>{opened && children}</div>
+      {!adding && history}
+    </main>
+  </>
+}
+
 export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; canRepair: boolean; discovery?: Discovery }) {
   const router = useRouter()
   const [desktop, setDesktop] = useState(false)
@@ -41,6 +66,10 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
+  const previewPanel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (selected) previewPanel.current?.focus()
+  }, [selected])
   const signature = useRef('')
   const checking = useRef(false)
 
@@ -176,9 +205,7 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
       {inbox && desktop ? <button type="button" className="secondary" onClick={() => void window.hypothesisDesktop?.openPapers()} title="Open the folder containing your library PDFs"><Icon name="folder" /> Open Papers folder</button> : null}
     </section>
 
-    <TextImport />
-
-    {selected && <section className={styles.preview} aria-labelledby="preview-title">
+    {selected && <section ref={previewPanel} tabIndex={-1} className={styles.preview} aria-labelledby="preview-title">
       <div className={styles.previewHeader}><div><p className={styles.label}>Ready to review</p><h2 id="preview-title">Preview paper</h2></div><button type="button" className="secondary" onClick={() => setSelected(null)}>Close</button></div>
       <label>Title<input className="field" value={title} onChange={event => setTitle(event.target.value)} maxLength={1000} placeholder="Untitled paper" /></label>
       {discovery && <p className={styles.meta}>PDF metadata title: {selected.title || 'Not available'}</p>}
@@ -188,6 +215,7 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
       <button type="button" onClick={() => void approve()} disabled={busy}>Add to library</button>
     </section>}
 
+    <TextImport />
     <section className={styles.panel} aria-labelledby="downloads-heading">
       <div className={styles.previewHeader}><div><h2 id="downloads-heading">Downloads to review</h2><p>New PDFs appear here automatically. Choose one to preview it.</p></div><button type="button" className="secondary" onClick={() => void refresh()} disabled={busy} title="Check this folder for PDFs">Refresh</button></div>
       {folder && <p className={styles.meta}>Watching: {folder}</p>}

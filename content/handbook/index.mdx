@@ -5,13 +5,13 @@ description: Read a paper, keep a passage and plan a follow-up.
 
 ## Review new findings
 
-Library starts with findings from your saved searches. Select a finding to read its abstract and open the source. Choose **Review** to move through the stack. Swipe left or use Left for later, swipe up or use Up to reject, and swipe right or use Right to open **Add paper**. You can undo the last later or reject action. Findings without an abstract are labelled; citation details and feed summaries are separate.
+Choose [Findings](/?view=findings) in the Library bar to review results from [saved searches](/searches). Select a finding to read its abstract and open the source. Choose **Review** to move through the stack. Swipe left or use Left for later, swipe up or use Up to reject, and swipe right or use Right to open **Add paper**. You can undo the last later or reject action. Findings without an abstract are labelled; citation details and feed summaries are separate.
 
 **Add paper** opens a preview and import choice. For supported PubMed and PMC links, **Find public PDF** looks in the public PMC dataset. If no suitable PDF is available or access is needed, open the source or choose a local PDF. Review the title, pages and available abstract, then approve the PDF to add it. A finding stays in review until a paper is added or you reject it.
 
 ## Import sources
 
-Open **Import sources** to choose a PDF or review PDFs in the selected downloads folder. Change the folder in **Settings**; the library’s Papers folder is the default. Refresh the list to check it again. Files are never imported automatically. The app screens the whole text layer before showing PDF-derived details. If the file changes before you approve it, preview it again.
+Open [Import sources](/import) to choose a PDF or review PDFs in the selected downloads folder. Change the folder in [Settings → Downloads](/settings?view=downloads). The library’s Papers folder is the default. Refresh the list to check it again. Files are never imported automatically. The app screens the whole text layer before showing PDF-derived details. If the file changes before you approve it, preview it again.
 
 You can also select a local UTF-8 Markdown (`.md`), plain text (`.txt`), or modern Word (`.docx`) file. Review its complete text preview and approve it before saving. The exact original bytes stay in the local library and source text is indexed. Word text is extracted locally; tables and layout may be simplified, and images are not OCR-screened. Review the original Word document for patient data before approval. Legacy `.doc`, macros and embedded objects are not supported, and links are not fetched.
 
@@ -19,21 +19,21 @@ Only add published material without patient records. The clinical gate catches s
 
 ## Schedule searches
 
-Use **Saved searches** to manage PubMed, Europe PMC and feed queries, and **Settings** to set the weekly day, time and timezone. On macOS you can turn on background searching while signed in, including when the app is closed. The Mac checks about every five minutes; it does not wake for a search. After sleep or shutdown, one catch-up run covers missed weeks after wake or sign-in. Settings shows background status and the last attempt. Desktop background scheduling is currently available on macOS only. Earlier unseen findings stay visible even when a later run is empty or fails.
+Use [Saved searches](/searches) to manage PubMed, Europe PMC and feed queries, and [Settings → Schedule](/settings) to set the weekly day, time and timezone. On macOS you can turn on background searching while signed in, including when the app is closed. The Mac checks about every five minutes; it does not wake for a search. After sleep or shutdown, one catch-up run covers missed weeks after wake or sign-in. Settings shows background status and the last attempt. Desktop background scheduling is currently available on macOS only. Earlier unseen findings stay visible even when a later run is empty or fails.
 
 ## Keep a passage
 
-In **Library**, open a paper and select words on one page. Choose a new or existing note, add your thoughts and select **Save to notebook**. A note can collect quotes from several papers.
+In [Sources](/references), open a paper and select words on one page. Choose a new or existing note, add your thoughts and select **Save to notebook**. A note can collect quotes from several papers.
 
 ## Write a page
 
-Open **Notebook** and choose **New note** to start a page without a paper. Use the toolbar to add headings, lists, bold or italic text. Note details shows the word count, linked items, citations and to-dos. Your files are saved automatically in Markdown when you choose **Save note**. Type `@` and part of a title or quote. Choose a suggestion with the arrow keys and Enter, or click it.
+Open [Notebook](/notes) and choose **New note** to start a page without a paper. Use the toolbar to add headings, lists, bold or italic text. Note details shows the word count, linked items, citations and to-dos. Your files are saved automatically in Markdown when you choose **Save note**. Type `@` and part of a title or quote. Choose a suggestion with the arrow keys and Enter, or click it.
 
 Each quote has a link to its original page. Follow that link to verify the text. Click the highlighted passage in the paper to reopen the note.
 
 ## Track a review
 
-Choose **Add to-do** on a paper or note, or **Check citation** beside a quote. You can also open **To-dos** and use `@` to link several items. Check off a task when you finish. Clear the checkbox under **Completed** to reopen it.
+Choose **Add to-do** on a paper or note, or **Check citation** beside a quote. You can also open [To-dos](/todos) and use `@` to link several items. Check off a task when you finish. Clear the checkbox under **Completed** to reopen it.
 
 Use Ctrl or Cmd with K to search the library. Add Shift to search within Notebook, Sources or Help, depending on where you are.
 
@@ -42,6 +42,8 @@ Use Ctrl or Cmd with K to search the library. Add Shift to search within Noteboo
 The packaged desktop app includes Electron, PDF conversion tools and QMD; it does not need a separate runtime or system QMD install. If startup reports a missing prerequisite, check the app's status. For source development, use Node 22.12 or newer, then run `npm ci`, `npm run hypothesis -- setup` and `npm run hypothesis -- doctor` before `npm run dev`. Setup installs QMD 2.9.0 and PDF tools locally when needed; doctor reports missing or broken prerequisites.
 
 ## More help
+
+Choose a topic in the sidebar. The arrow beside **Help topics** brings back the main menu without closing the guide. In a narrow window, open **Menu** to see the topics.
 
 - [How a paper is assembled](/handbook/assembly)
 - [Share with a researcher](/handbook/sharing)

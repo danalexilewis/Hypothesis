@@ -3,8 +3,9 @@ import path from 'node:path'
 import { cache } from 'react'
 import { parseFrontmatter } from '@/src/core/frontmatter'
 import { hypothesisRoot } from '@/src/core/paths'
+import { handbookTopics } from './handbook-topics'
 
-const slugs = ['index', 'assembly', 'sharing', 'projects', 'agents', 'architecture'] as const
+const slugs = handbookTopics.map(([slug]) => slug)
 export const handbookSlugs = slugs
 export const handbookPage = cache(async (slug?: string[]) => {
   const name = slug?.length ? slug.join('/') : 'index'

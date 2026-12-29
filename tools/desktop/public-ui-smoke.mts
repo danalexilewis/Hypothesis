@@ -23,6 +23,7 @@ try {
   page.setDefaultTimeout(30_000)
   await page.getByRole('button', { name: 'Dismiss guide' }).click()
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Sharing', exact: true }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   const selection = page.getByRole('region', { name: 'Share an item' })
   const active = page.getByRole('region', { name: 'Active public shares' })
   await active.getByText('No active public shares.').waitFor()

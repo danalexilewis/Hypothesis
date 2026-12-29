@@ -1,6 +1,7 @@
 'use client'
+import { PageBar, BackLink, ViewSwitch } from './page-bar'
 import Link from 'next/link'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { todoUrl } from '@/src/core/links'
 import { Icon, Book } from './icon'
 import { resultSnippet, resultUrl } from './passages'
@@ -22,7 +23,6 @@ function PaperIcon() {
 }
 
 export function Papers({ papers }: { papers: Paper[] }) {
-  const [sort, setSort] = useState('recent')
   const [resume, setResume] = useState<{ id: string; page: number; total: number; updatedAt: string }>()
   useEffect(() => {
     try {
@@ -33,25 +33,15 @@ export function Papers({ papers }: { papers: Paper[] }) {
     }
   }, [])
   const current = papers.find((p) => p.id === resume?.id && p.updatedAt === resume?.updatedAt)
-  const sorted = [...papers].sort((a, b) =>
-    sort === 'recent' ? b.updatedAt.localeCompare(a.updatedAt) : a.title.localeCompare(b.title),
-  )
+  const sorted = [...papers].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5)
   return (
     <div className="columns">
       <section>
         <div className="between sectionhead">
-          <h2>
-            Papers <small>{papers.length}</small>
-          </h2>
-          <Link href="/references" className="action">Browse all sources <Icon name="right" /></Link>
-          <label className="order">
-            <Icon name="sort" />
-            <select aria-label="Sort papers" value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="recent">Recently added</option>
-              <option value="title">Title A–Z</option>
-            </select>
-            <Icon name="down" size={14} />
-          </label>
+          <h2>Recently added</h2>
+          <Link href="/references" className="action">
+            All sources <Icon name="right" />
+          </Link>
         </div>
         {sorted.map((p) => (
           <Link className="paper-row" key={p.id} href={'/references/' + p.id}>
@@ -59,7 +49,14 @@ export function Papers({ papers }: { papers: Paper[] }) {
             <span>
               <strong>{p.title}</strong>
               <small>
-                {p.method === 'transcription' ? 'Transcription' : p.method === 'local-text' ? 'Text source' : p.method === 'shared-text' || p.method === 'shared-markdown' ? 'Shared Markdown' : 'PDF'} · Added{' '}
+                {p.method === 'transcription'
+                  ? 'Transcription'
+                  : p.method === 'local-text'
+                    ? 'Text source'
+                    : p.method === 'shared-text' || p.method === 'shared-markdown'
+                      ? 'Shared Markdown'
+                      : 'PDF'}{' '}
+                · Added{' '}
                 {new Date(p.updatedAt).toLocaleDateString('en-GB', {
                   day: 'numeric',
                   month: 'short',
@@ -83,7 +80,10 @@ export function Papers({ papers }: { papers: Paper[] }) {
             <strong>{current.title}</strong>
             <progress value={resume.page} max={resume.total} aria-label="Reading progress" />
             <span className="between">
-              {current.method === 'local-text' || current.method === 'shared-text' ? 'Continue reading' : `Resume on page ${resume.page} of ${resume.total}`} <Icon name="right" />
+              {current.method === 'local-text' || current.method === 'shared-text'
+                ? 'Continue reading'
+                : `Resume on page ${resume.page} of ${resume.total}`}{' '}
+              <Icon name="right" />
             </span>
           </Link>
         ) : (
@@ -118,63 +118,73 @@ function Highlight({ text, q }: { text: string; q: string }) {
   )
 }
 
-export function Results({ hits, query }: { hits: Hit[]; query: string }) {
+export function Results({
+  hits,
+  query,
+  children,
+  failed,
+}: {
+  hits: Hit[]
+  query: string
+  children: ReactNode
+  failed?: boolean
+}) {
   const [filter, setFilter] = useState('')
-  if (!hits.length)
-    return (
-      <section className="empty">
-        <h2>No matches</h2>
-        <p>Try a shorter phrase or check the spelling.</p>
-        <Link href="/references">Browse sources</Link>
-      </section>
-    )
   const shown = (key: string) => hits.filter((h) => !key || h.collection === key)
+  const keys = ['', ...Object.keys(labels).filter((key) => shown(key).length)]
+  const active = keys.includes(filter) ? filter : ''
+  const options = keys.map((key) => `${labels[key] ?? 'All'} (${shown(key).length})`)
   return (
     <>
-      <div className="filters" role="group" aria-label="Filter results">
-        {['', ...Object.keys(labels)].map((key) =>
-          key === 'projects' && !shown(key).length ? null : (
-            <button key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}>
-              {labels[key] ?? 'All'} {shown(key).length}
-            </button>
-          ),
+      <PageBar>
+        {keys.length > 2 ? (
+          <ViewSwitch
+            label="Filter results"
+            options={options}
+            value={options[keys.indexOf(active)]}
+            onChange={(option) => setFilter(keys[options.indexOf(option)])}
+          />
+        ) : (
+          <BackLink href="/">Library</BackLink>
         )}
-      </div>
-      {!shown(filter).length && (
-        <p className="empty">
-          No matches in {labels[filter].toLowerCase()}.{' '}
-          <button className="action" onClick={() => setFilter('')}>
-            Show all results
-          </button>
-        </p>
-      )}
-      {shown(filter).map((hit, i) => (
-        <article className="result" key={hit.href + i}>
-          <Link href={resultUrl(hit, query)}>
-            <h2>
-              <Highlight text={hit.title} q={query} />
-            </h2>
-            <p>
-              <Highlight text={resultSnippet(hit)} q={query} />
-            </p>
-            <span className="action">
-              {hit.collection === 'references'
-                ? hit.page
-                  ? 'Read page ' + hit.page
-                  : 'Read paper'
-                : ({ notes: 'Open note', projects: 'Open project', handbook: 'Read guide' } as Record<string, string>)[
-                    hit.collection
-                  ] || 'Open'}{' '}
-              <Icon name="right" />
-            </span>
-          </Link>
-          {hit.collection === 'references' && (
-            <Link className="action" href={todoUrl(hit.href)}>
-              <Icon name="plus" /> Add to-do
+      </PageBar>
+      <main className="wrap">
+        {children}
+        {!hits.length && !failed && (
+          <section className="empty">
+            <h2>No matches</h2>
+            <p>Try a shorter phrase or check the spelling.</p>
+            <Link href="/references">Browse sources</Link>
+          </section>
+        )}
+        {shown(active).map((hit, i) => (
+          <article className="result" key={hit.href + i}>
+            <Link href={resultUrl(hit, query)}>
+              <h2>
+                <Highlight text={hit.title} q={query} />
+              </h2>
+              <p>
+                <Highlight text={resultSnippet(hit)} q={query} />
+              </p>
+              <span className="action">
+                {hit.collection === 'references'
+                  ? hit.page
+                    ? 'Read page ' + hit.page
+                    : 'Read paper'
+                  : (
+                      { notes: 'Open note', projects: 'Open project', handbook: 'Read guide' } as Record<string, string>
+                    )[hit.collection] || 'Open'}{' '}
+                <Icon name="right" />
+              </span>
             </Link>
-          )}
-        </article>
-      ))}
+            {hit.collection === 'references' && (
+              <Link className="action" href={todoUrl(hit.href)}>
+                <Icon name="plus" /> Add to-do
+              </Link>
+            )}
+          </article>
+        ))}
+      </main>
     </>
   )
 }

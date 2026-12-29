@@ -7,6 +7,8 @@ import { Papers, Results } from '@/components/library'
 import { Icon } from '@/components/icon'
 import { matchPassage } from '@/components/passages'
 import { parseFrontmatter } from '@/src/core/frontmatter'
+import { readDiscoveries } from '@/src/core/discoveries'
+import { DiscoveryReview } from '@/components/discovery-review'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,27 +18,25 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const client = hypothesisClient()
   const { documents } = await loadManifest(hypothesisRoot())
   const papers = Object.values(documents).map(({ id, title, updatedAt, method }) => ({ id, title, updatedAt, method }))
+  const discoveries = q ? null : await readDiscoveries(hypothesisRoot()).catch(() => null)
   const result = q ? await client.search({ query: { q, limit: '20' } }) : null
-  const projects = result?.isOk() ? await client.projects({}) : null
   const hits = await Promise.all(
     (result?.isOk() ? result.value.hits : []).map(async (hit) => {
-      if (hit.collection === 'projects' && projects?.isOk()) {
-        const project = projects.value.projects.find((p) => hit.href === '/projects/' + p.slug)
-        return { ...hit, title: project?.title ?? hit.title }
-      }
       if (hit.collection !== 'references') return hit
       const id = hit.href.slice('/references/'.length)
       const title = documents[id]?.title || hit.title
       const reference = await client.reference({ query: { id } })
       if (reference.isErr()) return { ...hit, title }
       const raw = reference.value.markdown
-      const match = matchPassage(parseFrontmatter(raw)?.body ?? raw, q, hit.page)
+      const match = matchPassage(parseFrontmatter(raw)?.body ?? raw, q, hit.page, documents[id]?.method)
       return { ...hit, title, ...match }
     }),
   )
   return (
     <main className="wrap">
-      <h1>{q ? 'Search results' : 'Library'}</h1>
+      {!q && discoveries ? <DiscoveryReview initial={discoveries.items} latest={discoveries.latest} /> : null}
+      {!q && !discoveries ? <p role="alert">Findings could not be loaded. Search your library below.</p> : null}
+      <h1>{q ? 'Search results' : 'Search your library'}</h1>
       <form className="find" role="search" key={q}>
         <Icon name="search" size={23} />
         <input
@@ -64,7 +64,10 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           {result.error.message}
         </p>
       ) : q ? (
-        <Results key={q} hits={hits} query={q} />
+        <>
+          {result?.isOk() && !result.value.index.ok && <p role="status" className="banner">Search results may be incomplete while the index needs attention. {result.value.index.detail}</p>}
+          <Results key={q} hits={hits} query={q} />
+        </>
       ) : papers.length ? (
         <Papers papers={papers} />
       ) : (

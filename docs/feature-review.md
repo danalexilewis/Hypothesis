@@ -1,0 +1,33 @@
+# Feature review and job stories
+
+Updated 2026-12-29. Verification is limited to the environments and checks named below; an unchecked job is not a claim that the feature is broken.
+
+| When I want to… | I can… | Evidence / remaining work |
+| --- | --- | --- |
+| Set up a development copy | Run setup and doctor, then start Electron | Setup and repeat setup ran on macOS; isolated QMD indexed and searched a synthetic note. Windows, Linux, offline and packaged setup need verification. |
+| Know why a feature is unavailable | Read startup warnings or run doctor | Read-only doctor tests cover missing and malformed state. More packaged failure cases remain. |
+| Bring a published paper into my library | Choose a downloaded PDF, inspect the screened preview and approve it | Electron/reader journeys exercise selection and approval. Tests cover a clinical identifier on a later page, changed bytes, refusal and byte-bound import. |
+| Import a local document | In **Import sources**, preview and approve UTF-8 `.md`, `.txt` or modern `.docx` | The packaged Mac app passed Markdown and Word preview, approval, original-byte, QMD, verified-copy and exact-quote checks. Word extraction may simplify layout and tables; images are not OCR-screened, and the original needs review for patient data. Legacy `.doc`, macros and embedded objects are unsupported; links are not fetched. |
+| Try the library without adding my own papers | Run `npm run dev:demo` and then `npm run dev` | An isolated development home imported four supplied example PDFs and built the QMD index. |
+| Find and read a paper | Search and open the library result and PDF | Corpus QMD search and the production reader/search smoke test passed in isolation. |
+| Keep a passage with its source | Select exact text and save it to a note | Production reader smoke verifies the exact quote, saved note and return to its source; unit tests cover quote and gate rules. Packaged Electron UI round trip remains to be checked. |
+| Write and revise my own thoughts | Create, edit and reopen a note | Electron development critical path covers creation, edit and reload; revision and duplicate handling have unit coverage. |
+| Link a note to related work | Use the @ picker and linked items | Production reader smoke checks fuzzy mentions, note links and navigation. |
+| Track a follow-up | Create and complete a to-do linked to a note or paper | Electron development critical path creates and completes a to-do linked to a note; paper linking remains to be checked. |
+| Revisit Help | Open the separate built-in guide | Help and Notebook are distinct in navigation; bundled Help creation is not a personal-note editor. |
+| Navigate comfortably | Use the sidebar, keyboard, and light/dark/system appearance | Electron critical path checks dark preference persistence and narrow navigation. System changes, keyboard coverage and all themes need wider review. |
+| Learn the app | Dismiss or replay the getting-started guide and open setup help | Electron critical path verifies the setup link, first-use dismissal and replay; broader contextual help needs verification. |
+| Control agent access | Inspect the desktop indicator and turn MCP on or off | Controller and Electron development tests check authenticated health and off/on; controller tests check preference and port collision. Packaged backend smoke verifies authenticated, read-only MCP. Packaged controls remain to be checked. Browser mode cannot control desktop MCP. |
+| Recover an old project | Open its legacy read-only view or read its files | Project retirement tests cover preservation and read-only API behavior. Existing files are not migrated or deleted. |
+| Follow research over time | Configure PubMed, Europe PMC or feed searches, review actual abstracts, and defer, reject or approve findings | Tests cover abstract retrieval, deduplication and preservation across failed/empty runs; a live Europe PMC query returned a result. A native walkthrough exercises mouse swipes and undo. |
+| Find a paper I can access | Open its source, try a public PMC PDF, or choose a local file | Public PMC retrieval passed with a CC BY example; subscriptions and private authenticated sources currently use the external source and local-file fallback. |
+| Search the wider web and signed-in sources | Follow PubMed or Europe PMC searches and configured feeds, then open their sources | General web search and direct publisher or institutional integrations are not yet implemented. |
+| Run saved searches while the app is closed | Enable background searching in Settings | A temporary macOS LaunchAgent ran the packaged scheduler, caught up an empty scheduled run and was removed; sleep/wake and sign-in transitions were not exercised. Linux and Windows desktop background scheduling is not yet available. |
+| Receive network Markdown | In Sharing, download and review a peer-supplied Markdown paper or note before approval | A synthetic localhost torrent passed through the production review UI and QMD. Public v1, one `paper.md` or `note.md`, 4 MiB maximum, DHT without trackers. Provenance and fidelity to an original are unverified. Public swarm reachability still needs verification. |
+| Share a selected paper or note publicly | Confirm a public share of selected Markdown, copy the magnet and stop it | The packaged Mac app started and stopped a synthetic public note share. Original source files and figures are not transferred; Word-sourced Markdown is unpaged and unverified for recipients. Peers can see your IP address; public copies can be redistributed. Remote reachability depends on the network. |
+| Share a selected paper or note with a specific researcher | Exchange verified certificates, connect directly and send selected Markdown | A packaged Mac app exchanged a paper and note with a local authenticated peer. Original source files and figures are not transferred; Word-sourced Markdown is unpaged and unverified for recipients. Peers can see your IP address. Network traversal and other target platforms remain unverified. |
+| Inspect citations | Open the citation graph | Existing graph tests pass; interactive navigation needs verification. |
+| Recover a failed scan | Review failures and explicitly run repair | Existing repair tests pass; no model was called during this review. |
+| Work in the desktop app without another framework | Start the standalone Electron app | Strata is not a runtime dependency. |
+
+Existing projects, note files and quote provenance must remain recoverable. Import-gate and exact-text rules in [AGENTS.md](../AGENTS.md) apply to every job above.

@@ -42,7 +42,7 @@ export function FirstPaper() {
           <h2 id="first-title">Start with a paper</h2>
           <p>Import a published PDF to read it here and search its full text. Your files stay on this computer.</p>
           <Link href="/import" className="primary">
-            <Icon name="plus" /> Import PDFs
+            <Icon name="plus" /> Import sources
           </Link>
         </div>
         <PapersIllustration />

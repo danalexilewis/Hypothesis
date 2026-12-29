@@ -11,7 +11,7 @@ export function contentDir(root: string): string {
 }
 
 export function libraryDir(root: string): string {
-  return path.join(root, 'library')
+  return path.join(/* turbopackIgnore: true */ root, 'library')
 }
 
 export function referencesDir(root: string): string {

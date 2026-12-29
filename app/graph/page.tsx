@@ -4,7 +4,7 @@ import { hypothesisClient } from '@/src/client'
 
 export const dynamic = 'force-dynamic'
 
-const kinds = ['reference', 'note', 'citation', 'project'] as const
+const kinds = ['reference', 'note', 'citation'] as const
 
 export default async function GraphPage() {
   const graph = await hypothesisClient().graph({})
@@ -30,14 +30,12 @@ export default async function GraphPage() {
       <div className="graph">
         {kinds.map((kind) => {
           const column = nodes.filter((node) => node.kind === kind)
-          if (kind === 'project' && !column.length) return null
           return (
             <section key={kind}>
               <h2>
                 {
                   {
                     reference: 'Papers',
-                    project: 'Projects',
                     note: 'Notes',
                     citation: 'Citations',
                   }[kind]

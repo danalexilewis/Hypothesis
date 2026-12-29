@@ -1,0 +1,24 @@
+---
+title: Share with a researcher
+description: Share a selected paper or note with a public audience or a specific peer.
+---
+
+## Choose an audience
+
+Open **Sharing** and choose one paper or note. The selected Markdown is shared; the original source file and figures are not transferred. PDF, Markdown, text and Word source files remain local. Markdown shared from a Word document is unpaged; recipients cannot independently verify its source or fidelity. Nothing is shared until you start a transfer. Share only material you have permission to distribute. Screening can miss patient information or credentials, so check the item yourself first. Peers can see your IP address.
+
+For a **Public** share, confirm your choice and start it. The magnet identifier can be copied to another torrent client. Anyone who obtains a copy can redistribute it; stopping your share cannot recall existing copies. The app uses public peer discovery without trackers or automatic router configuration, so reachability depends on the network. A public share runs only while the app is open.
+
+## Review network Markdown
+
+In **Sharing**, paste a magnet identifier and choose **Download for review**, or open a torrent finding and choose **Review in Sharing**. The public v1 receiver accepts one `paper.md` or `note.md` up to 4 MiB. It uses the info hash with DHT and ignores tracker addresses. It does not upload the downloaded file or metadata. The candidate stays in memory while screened and enters the library only after you review and approve it. Cancel to discard an unapproved download.
+
+The text is supplied by a peer. Its source and fidelity to any original paper cannot be independently verified by Hypothesis. Review the full Markdown, including any sensitive details that automatic screening may miss, before approving it.
+
+## Send to a specific recipient
+
+Each person creates an identity in **Specific recipients**, exchanges their public certificate and verifies its fingerprint through a trusted channel. Enter a reachable local listening address and port, and allow the other person's certificate. Once both people are listening, choose the item, enter the recipient's address and port, and send. This direct connection uses authenticated TLS; the app does not establish network traversal or discover people for you. Stopping clears the temporary identity and unreviewed incoming items.
+
+Review incoming papers and notes in **Sharing** before saving. Incoming papers also appear in the Library's findings stack, where their full Markdown can be reviewed. The 4 MiB limit applies to shared Markdown. Shared notes contain their title and body; saved quote annotations are not included.
+
+Never share patient data, refused PDFs, credentials or unrelated files. Local PDFs must pass full-document clinical screening and receive explicit approval before library storage or QMD indexing. Local Markdown, text and Word sources also require screening and review before approval. Review original Word documents for patient data: images are not OCR-screened. MCP and other network tools remain read-only.

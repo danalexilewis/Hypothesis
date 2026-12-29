@@ -12,11 +12,12 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 from poppler import mac_poppler
+from torrent_prebuild import install_torrent_prebuild
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CACHE = ROOT / "library/portable/cache"
-OUT = ROOT / "library/desktop"
+OUT = Path(os.environ.get("HYPOTHESIS_DESKTOP_OUT", ROOT / "library/desktop")).resolve()
 ELECTRON = "45.8.2"
 TARGETS = {
     "mac": ("darwin-arm64", "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"),
@@ -62,6 +63,12 @@ def web_app(app, target):
     shutil.copy2(src / "package.json", app)
     for rel in [".next", "node_modules"]:
         shutil.copytree(src / rel, app / rel, ignore=shutil.ignore_patterns("sharp-*", "*.map", "*.dylib"))
+    # Next traces the build host's native addon; replace it with the pinned N-API
+    # binary for this archive's target. Never silently ship a host-only addon.
+    install_torrent_prebuild(app, target, download)
+    # Optional ws accelerators may contain only host prebuilds; ws falls back to JS.
+    for name in ["bufferutil", "utf-8-validate"]:
+        shutil.rmtree(app / "node_modules" / name, ignore_errors=True)
     shutil.copytree(ROOT / ".next/static", app / ".next/static", ignore=shutil.ignore_patterns("*.map"))
     native_module(ROOT / "package-lock.json", "@img/sharp-" + target, app / "node_modules")
     if not target.startswith("win32"):
@@ -75,8 +82,13 @@ def web_app(app, target):
                 shutil.copy2(license_file, manifest.parent)
     shutil.copy2(HERE.parent / "layout_pymupdf.py", app)
     shutil.copy2(HERE / "backend.cjs", app)
+    shutil.copy2(HERE / "mcp-control.cjs", app)
     shutil.copytree(ROOT / "content/handbook", app / "handbook")
     shutil.copy2(ROOT / "LICENSE", app)
+    run(ROOT / "node_modules/.bin/esbuild", "src/core/doctor.ts", "--bundle", "--platform=node",
+        "--format=cjs", "--target=node22", "--outfile=" + str(app / "doctor.cjs"))
+    run(ROOT / "node_modules/.bin/esbuild", "tools/desktop/scheduler-runner.ts", "--bundle", "--platform=node",
+        "--format=cjs", "--target=node22", "--outfile=" + str(app / "scheduler.cjs"))
     run(ROOT / "node_modules/.bin/esbuild", "src/mcp.ts", "--bundle", "--platform=node",
         "--format=cjs", "--target=node22", "--outfile=" + str(app / "mcp.cjs"))
 
@@ -160,6 +172,8 @@ def build(name):
         }))
         shutil.copy2(HERE / "main.cjs", shell)
         shutil.copy2(HERE / "preload.cjs", shell)
+        shutil.copy2(HERE / "open-pdf.cjs", shell)
+        shutil.copy2(ROOT / "src/core/open-source.cjs", shell)
         run("node", HERE / "package.mjs", shell, OUT, CACHE, ELECTRON, system, arch)
     folder = OUT / ("Hypothesis-" + target)
     resources = folder / ("Hypothesis.app/Contents/Resources" if name == "mac" else "resources")

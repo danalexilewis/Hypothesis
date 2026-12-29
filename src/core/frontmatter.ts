@@ -14,10 +14,17 @@ export interface VersionRecord {
   at: string
 }
 
+export interface ApprovedCitation {
+  url: string
+  source?: string
+  publishedAt?: string
+}
+
 export interface StudyFrontmatter {
   title: string
   id: string
   kind: 'reference'
+  citation?: ApprovedCitation
   version: number
   source: {
     pdf: string

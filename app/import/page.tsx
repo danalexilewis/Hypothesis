@@ -1,21 +1,27 @@
 import { ImportForms } from '@/components/import-forms'
 import { hypothesisClient } from '@/src/client'
 import Link from 'next/link'
+import { readDiscoveries } from '@/src/core/discoveries'
+import { hypothesisRoot } from '@/src/core/paths'
 export const dynamic = 'force-dynamic'
 
-export default async function ImportPage() {
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ discovery?: string }> }) {
   const receipts = await hypothesisClient().receipts({})
   const list = receipts.isOk() ? receipts.value.receipts : []
   const inbox = Boolean(process.env.HYPOTHESIS_INBOX)
+  const key = (await searchParams).discovery
+  const finding = key && /^[a-f0-9]{64}$/.test(key)
+    ? (await readDiscoveries(hypothesisRoot()).catch(() => ({ items: [] }))).items.find(item => item.key === key)
+    : undefined
   return (
     <main className="wrap narrow imports">
-      <h1>Import PDFs</h1>
+      <h1>Import sources</h1>
       <p className="intro">
         {inbox
-          ? 'Add published papers to your searchable library.'
-          : 'Enter the path to a published PDF or folder. Keep the originals in place so you can open them later.'}
+          ? 'Add papers and documents to your searchable library.'
+          : 'Choose a paper or document to preview before adding it to your library.'}
       </p>
-      <ImportForms inbox={inbox} canRepair={Boolean(process.env.XAI_API_KEY)} />
+      <ImportForms inbox={inbox} canRepair={Boolean(process.env.XAI_API_KEY)} discovery={finding ? { key: finding.key, title: finding.title, url: finding.url } : undefined} />
       <h2 className="history-title">Import history</h2>
       {!list.length && <p className="meta">After import, open a paper here or search for it in the library.</p>}
       {list.map((receipt, i) => {

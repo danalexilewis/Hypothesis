@@ -37,6 +37,12 @@ npm run test:corpus
 npm run test:corpus -- --extended
 ```
 
-The first command uses the nine bundled PDFs (175 pages). The extended run adds 128 pages from four PLOS papers and three Frontiers reviews. [The manifest](../examples/corpus.json) records publisher URLs, SHA-256 hashes and expected page counts. New downloads stay in the ignored `library/corpus/` directory.
+The first command uses ten bundled PDFs (190 pages). The extended run adds 113 pages from three PLOS papers and three Frontiers reviews. [The manifest](../examples/corpus.json) records publisher URLs, SHA-256 hashes and expected page counts. New downloads stay in the ignored `library/corpus/` directory.
 
-The runner calls the normal gated importer in a temporary directory, checks the pre-filter output against each page, compares it with the written Markdown, checks image files, repeats each import and removes the test directory. It never runs repair or updates the live search index.
+The runner calls the normal gated importer in a temporary directory, checks the pre-filter output against each page, compares it with the written Markdown, checks image files, repeats each import and removes the test directory. When QMD is available, it also builds a temporary lexical index and checks that a representative search finds the homeostasis article; otherwise it reports that search as skipped. It never runs repair or updates the live search index.
+
+## Added homeostasis fixture
+
+Hoermann R, Midgley JEM, Larisch R, Dietrich JWC. “Advances in applied homeostatic modelling of the relationship between thyrotropin and free thyroxine.” *PLOS ONE* 12(11): e0187232 (2017), [article and publisher license notice](https://doi.org/10.1371/journal.pone.0187232). © 2017 Hoermann et al.; [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 15-page publisher PDF is unchanged; source and SHA-256 are recorded in the manifest. The cached file's original retrieval date is unknown; the publisher source and license were checked on 2026-12-28. Its multiple plotted figures exercise image extraction and figure-caption page association. The fixture passed the normal gate in a temporary library before it was copied into the corpus.
+
+The [rights review](fixture-rights.md) identifies unresolved redistribution permissions for some older bundled PDFs, including two ATA issues with all-rights-reserved notices. Their presence in this repository is not evidence that redistribution rights have been verified. The added checks validate a specific exact caption quote, its page, and the presence and dimensions of its figure; they do not establish image content or comprehensive reading-order and table fidelity.

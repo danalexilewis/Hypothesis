@@ -4,6 +4,9 @@ import { Icon } from './icon'
 import { matchesHighlight, type Note } from '@/src/core/notes'
 import { todoUrl } from '@/src/core/links'
 import { studyPages } from './passages'
+import { OpenPdf } from './open-pdf'
+import { OpenSource } from './open-source'
+import { isUnpagedSource } from '@/src/core/source-text'
 
 export function StudyView({
   id,
@@ -19,6 +22,7 @@ export function StudyView({
   sourceSha256,
   noteId,
   quoteIndex,
+  citation,
 }: {
   id: string
   title: string
@@ -33,9 +37,11 @@ export function StudyView({
   sourceSha256: string
   noteId?: string
   quoteIndex: number
+  citation?: { url: string; source?: string; publishedAt?: string }
 }) {
-  const pages = studyPages(body)
-  const lead = body.split(/^## Page \d+/m)[0].trim()
+  const unpaged = isUnpagedSource(method)
+  const pages = studyPages(body, method)
+  const lead = unpaged ? '' : body.split(/^## Page \d+/m)[0].trim()
   const missed = quote && !pages.some((p) => p.number === quote.page && p.text.includes(quote.exact))
   const annotations = notes
     .flatMap((n) =>
@@ -73,12 +79,14 @@ export function StudyView({
           <Link href={todoUrl('/references/' + id)}>
             <Icon name="plus" /> Add to-do
           </Link>
-          <Link href={'/pdfs/' + id} target="_blank" rel="noopener noreferrer">
-            Open PDF <Icon name="external" />
-          </Link>
+          {method !== 'shared-markdown' && !unpaged && <OpenPdf id={id} />}
+          {method === 'local-text' && <OpenSource id={id} />}
         </div>
       </div>
       <h1>{title}</h1>
+      {citation && <p className="meta">{[citation.source, citation.publishedAt ? `Published ${citation.publishedAt.slice(0, 10)}` : undefined].filter(Boolean).join(' · ')}{' '}
+        <a href={citation.url} target="_blank" rel="noreferrer">Open source <Icon name="external" /></a>
+      </p>}
       {lead && (
         <details className="provenance">
           <summary>Source details</summary>
@@ -88,9 +96,12 @@ export function StudyView({
       {method === 'transcription' && (
         <p className="banner">This scan was transcribed. Check the original PDF before citing.</p>
       )}
+      {(method === 'shared-markdown' || method === 'shared-text') && (
+        <p className="banner">This text was shared by another researcher. Its source and fidelity are unverified; check the original before citing.</p>
+      )}
       {missed && (
         <p className="banner" role="alert">
-          The saved quote no longer matches page {quote.page}. Stored text: {quote.exact}
+          The saved quote no longer matches {unpaged ? 'this source' : `page ${quote.page}`}. Stored text: {quote.exact}
         </p>
       )}
       {annotations.some((a) => !a.valid) && (
@@ -100,6 +111,7 @@ export function StudyView({
       )}
       <QuoteSaver
         sourceSha256={sourceSha256}
+        unpaged={unpaged}
         notes={notes.map(({ id, title, revision }) => ({ id, title, revision }))}
         related={notes
           .filter((n) => n.highlights.some((h) => h.referenceId === id))
@@ -117,13 +129,14 @@ export function StudyView({
           return (
             <section className="page-block" key={page.number} data-page={page.number} id={'page-' + page.number}>
               <h2>
-                Page {page.number} of {pages.length}
+                {unpaged ? 'Document text' : `Page ${page.number} of ${pages.length}`}
               </h2>
               {Array.from(page.text.matchAll(/[^\n]+(?:\n[^\n]+)*/g), (block) => {
                 const raw = block[0]
                 if (raw === '<!-- furniture -->') return null
                 const image = /^!\[\]\((figures\/p\d+-\d+\.png)\)$/.exec(raw)
-                if (image)
+                if (image) {
+                  if (method === 'shared-markdown' || unpaged) return <p className="meta" key={block.index}>Figure not included in this text view.</p>
                   return (
                     <img
                       key={block.index}
@@ -132,6 +145,7 @@ export function StudyView({
                       alt="Study figure"
                     />
                   )
+                }
                 const Tag = raw.startsWith('|') ? 'pre' : raw.startsWith('### ') ? 'h3' : 'p'
                 const offset = Tag === 'h3' ? 4 : 0
                 const text = raw.slice(offset)

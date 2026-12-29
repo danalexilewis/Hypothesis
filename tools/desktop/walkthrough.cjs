@@ -51,7 +51,7 @@ async function record() {
     await page.locator('input[name=q]').waitFor()
     await capture('home')
     await wait(3000)
-    await page.locator('header').getByText('Import PDFs').click()
+    await page.locator('header').getByText('Import sources').click()
     await page.getByRole('button', { name: 'Import Papers folder' }).waitFor()
     await page.getByRole('button', { name: 'Open Papers folder' }).waitFor()
     await capture('import')

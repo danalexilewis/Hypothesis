@@ -38,6 +38,18 @@ describe('note titles and search previews', () => {
     expect(await readNote(root, 'deleted')).toBeNull()
     expect(await readNote(root, '../other')).toBeNull()
   })
+
+  it('lists all readable notes in created order while skipping invalid notes', async () => {
+    await Promise.all(Array.from({ length: 40 }, (_, i) => writeFile(
+      path.join(notesDir(root), `note-${i}.md`),
+      `---\ntitle: Note ${i}\ncreated: 2026-01-${String((i % 28) + 1).padStart(2, '0')}\n---\n\nText.\n`,
+    )))
+    await writeFile(path.join(notesDir(root), 'invalid.md'), '---\nhighlights: not-a-list\n---\nInvalid.\n')
+    const notes = await listNotes(root)
+    expect(notes).toHaveLength(40)
+    expect(new Set(notes.map(note => note.id)).size).toBe(40)
+    expect(notes.map(note => note.created)).toEqual(notes.map(note => note.created).sort().reverse())
+  })
 })
 
 describe('personal notebook', () => {
@@ -73,6 +85,18 @@ describe('personal notebook', () => {
   })
   afterEach(async () => {
     await rm(root, { recursive: true, force: true })
+  })
+
+  it('creates, reopens, edits and rejects duplicate or invalid notes without losing content', async () => {
+    await expect(saveNote(root, { title: ' ', body: 'Text' })).rejects.toThrow(/title/)
+    await expect(saveNote(root, { title: 'Draft', body: ' ' })).rejects.toThrow(/text/)
+    const { id } = await saveNote(root, { title: 'Draft', body: 'First version.' })
+    await expect(saveNote(root, { title: 'Draft', body: 'Other text.' })).rejects.toThrow(/already exists/)
+    const first = (await readNote(root, id))!
+    await saveNote(root, { title: 'Revised', body: 'Second version.', edit: { id, revision: first.revision } })
+    expect(await readNote(root, id)).toMatchObject({ title: 'Revised', body: 'Second version.' })
+    await expect(saveNote(root, { title: 'Stale', body: 'Lost', edit: { id, revision: first.revision } })).rejects.toThrow(/changed on disk/)
+    expect((await readNote(root, id))?.body).toBe('Second version.')
   })
 
   it('preserves the selected occurrence and supports multiple exact quotes in an edited note', async () => {

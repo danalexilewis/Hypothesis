@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { studyDocument } from './core/document'
+import { withLibraryMutation } from './core/library-mutation'
 import { parseFrontmatter } from './core/frontmatter'
 import { RECOGNIZER_VERSION, clinicalFindings, classifyExtract } from './core/gate'
 import { readPdfInfo } from './core/pdfbin'
@@ -17,6 +18,10 @@ const MODEL = 'grok-4.7'
 const PAGE_CAP = 8
 
 export async function repairFailures(root: string, now: string): Promise<Receipt[]> {
+  return withLibraryMutation(root, () => repairFailuresLocked(root, now))
+}
+
+async function repairFailuresLocked(root: string, now: string): Promise<Receipt[]> {
   const failures = await loadFailures(root)
   const scans = failures.filter((failure) => failure.reason === 'scan' || failure.reason === 'encrypted')
   if (scans.length === 0) return []

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { hypothesisRoot, sha256 } from '@/src/core/paths'
-import { loadManifest } from '@/src/core/store'
+import { hypothesisRoot, sha256 } from '../../../src/core/paths'
+import { loadManifest } from '../../../src/core/store'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'

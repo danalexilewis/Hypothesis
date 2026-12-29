@@ -1,10 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { useState } from 'react'
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
-const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
 type Schedule = { weekday: string; time: string; timezone: string }
 type Feed = {
@@ -24,13 +24,14 @@ type Pubmed = {
   reldate: number
   enabled: boolean
 }
-type Search = Feed | Pubmed
+type EuropePmc = { id: string; kind: 'europepmc'; query: string; retmax: number; enabled: boolean }
+type Search = Feed | Pubmed | EuropePmc
 type FeedDraft = Omit<Feed, 'allow' | 'titleIncludes'> & { allowText: string; titleText: string }
-type Draft = FeedDraft | Pubmed
+type Draft = FeedDraft | Pubmed | EuropePmc
 type Item = { id: string; title: string; url: string; publishedAt: string | null }
 type Report = {
   id: string
-  kind: 'feed' | 'pubmed'
+  kind: 'feed' | 'pubmed' | 'europepmc'
   ok: boolean
   error: string | null
   staged: number
@@ -46,7 +47,7 @@ export function SearchManager({
   latest: Latest
 }) {
   const router = useRouter()
-  const [schedule, setSchedule] = useState(initial.schedule)
+  const schedule = initial.schedule
   const [searches, setSearches] = useState<Draft[]>(initial.searches.map(toDraft))
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,7 +59,9 @@ export function SearchManager({
         if (patch.kind && patch.kind !== search.kind) {
           return patch.kind === 'pubmed'
             ? { id: search.id, kind: 'pubmed', query: '', retmax: 25, reldate: 8, enabled: search.enabled }
-            : { id: search.id, kind: 'feed', url: '', allowText: '', titleText: '', withinDays: 8, enabled: search.enabled }
+            : patch.kind === 'europepmc'
+              ? { id: search.id, kind: 'europepmc', query: '', retmax: 25, enabled: search.enabled }
+              : { id: search.id, kind: 'feed', url: '', allowText: '', titleText: '', withinDays: 8, enabled: search.enabled }
         }
         return { ...search, ...patch } as Draft
       }),
@@ -126,28 +129,7 @@ export function SearchManager({
         void save()
       }}
     >
-      <h2>Schedule</h2>
-      <div className="row">
-        <label>
-          Day
-          <select value={schedule.weekday} onChange={(event) => setSchedule({ ...schedule, weekday: event.target.value })}>
-            {weekdays.map((day) => (
-              <option key={day} value={day}>
-                {day}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Time
-          <input value={schedule.time} onChange={(event) => setSchedule({ ...schedule, time: event.target.value })} />
-        </label>
-        <label>
-          Timezone
-          <input value={schedule.timezone} onChange={(event) => setSchedule({ ...schedule, timezone: event.target.value })} />
-        </label>
-      </div>
-      <p className="meta">Changing the day or time here saves the list. Run install again from the command line to move the timer.</p>
+      <p className="meta">Schedule: {schedule.weekday} at {schedule.time} ({schedule.timezone}). <Link href="/settings">Change in Settings</Link></p>
       <h2>Registered searches</h2>
       {searches.map((search, index) => (
         <fieldset className="search-card" key={`${search.kind}-${index}`}>
@@ -160,14 +142,15 @@ export function SearchManager({
               Kind
               <select value={search.kind} onChange={(event) => update(index, { kind: event.target.value as Search['kind'] })}>
                 <option value="pubmed">PubMed</option>
+                <option value="europepmc">Europe PMC</option>
                 <option value="feed">Feed</option>
               </select>
             </label>
           </div>
-          {search.kind === 'pubmed' ? (
+          {search.kind === 'pubmed' || search.kind === 'europepmc' ? (
             <>
               <label>
-                Query
+                {search.kind === 'europepmc' ? 'Europe PMC query' : 'PubMed query'}
                 <input value={search.query} onChange={(event) => update(index, { query: event.target.value })} />
               </label>
               <div className="row">
@@ -179,14 +162,10 @@ export function SearchManager({
                     onChange={(event) => update(index, { retmax: Number(event.target.value) })}
                   />
                 </label>
-                <label>
+                {search.kind === 'pubmed' ? <label>
                   Days back
-                  <input
-                    inputMode="numeric"
-                    value={String(search.reldate)}
-                    onChange={(event) => update(index, { reldate: Number(event.target.value) })}
-                  />
-                </label>
+                  <input inputMode="numeric" value={String(search.reldate)} onChange={(event) => update(index, { reldate: Number(event.target.value) })} />
+                </label> : null}
               </div>
             </>
           ) : (
@@ -253,13 +232,13 @@ export function SearchManager({
           {latest.searches.map((search) => (
             <details key={search.id}>
               <summary>
-                {search.id}: {search.ok ? `${search.staged} staged` : 'failed'}
+                {provider(search.kind)} · {search.id}: {search.ok ? `${search.staged} staged` : 'failed'}
               </summary>
               {!search.ok && search.error ? <p>{search.error}</p> : null}
               <ul>
                 {search.items.map((item) => (
                   <li key={item.id}>
-                    <a href={item.url}>{item.title}</a>
+                    {item.url.startsWith('magnet:') ? <><span>{item.title}</span> <code>{item.url}</code></> : <a href={item.url}>{item.title}</a>}
                   </li>
                 ))}
               </ul>
@@ -288,4 +267,8 @@ function fromDraft(search: Draft): Search {
     }
   }
   return search
+}
+
+function provider(kind: Report['kind']): string {
+  return kind === 'europepmc' ? 'Europe PMC' : kind === 'pubmed' ? 'PubMed' : 'Feed'
 }

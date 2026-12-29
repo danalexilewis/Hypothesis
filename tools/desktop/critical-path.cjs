@@ -1,0 +1,90 @@
+// A disposable Electron profile exercises the real renderer, preload and backend.
+const { _electron } = require('playwright')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+;(async () => {
+ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hypothesis-electron-'))
+ const env = { ...process.env, HYPOTHESIS_TEST_HOME:dir, HYPOTHESIS_DESKTOP_DEV:'1', HYPOTHESIS_DEV_NODE:process.execPath }
+ delete env.ELECTRON_RUN_AS_NODE
+ let app
+ try {
+  app = await _electron.launch({executablePath:require('electron'),args:[path.resolve('tools/desktop/main.cjs')],env})
+  await app.evaluate(({dialog}) => { dialog.showMessageBox = async () => ({response:0}) })
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(30000)
+  page.on('pageerror', e => console.log('PAGEERROR', e.message))
+  await page.getByRole('button', {name:'Next'}).click()
+  await page.getByRole('link', {name:'Open setup and troubleshooting help'}).click()
+  await page.locator('#setup-and-troubleshooting').waitFor()
+  await page.getByRole('button', {name:'Getting started'}).click()
+  await page.getByRole('button', {name:'Dismiss guide'}).click()
+  await page.getByRole('link', {name:'Notebook',exact:true}).first().click()
+  await page.getByRole('link', {name:'New note',exact:true}).first().click()
+  await page.getByLabel('Note title').fill('Critical path note')
+  await page.getByRole('textbox',{name:'Note',exact:true}).fill('Research question for our next review.')
+  await page.getByRole('button',{name:'Save note'}).click()
+  await page.getByRole('heading',{name:'Critical path note'}).waitFor({timeout:120000})
+  await page.reload()
+  await page.getByText('Research question for our next review.').waitFor()
+  await page.getByRole('link',{name:'Edit note'}).click()
+  await page.getByRole('textbox',{name:'Note',exact:true}).fill('Updated research question.')
+  await page.getByRole('button',{name:'Save note'}).click()
+  await page.getByText('Updated research question.').waitFor({timeout:120000})
+  await page.getByRole('link',{name:'Edit note'}).waitFor({timeout:120000})
+  await page.getByRole('link', {name:'To-dos', exact:true}).first().click()
+  try { await page.getByRole('heading', {name:'To-dos', exact:true}).waitFor() }
+  catch (error) { console.error('To-dos navigation failed at', page.url(), (await page.locator('body').innerText()).slice(0, 1500)); throw error }
+  await page.getByLabel('To-do', {exact:true}).fill('Review @Critical')
+  await page.getByRole('option', {name:/Critical path note/}).click()
+  await page.getByRole('button', {name:'Add to-do'}).click()
+  const task = page.locator('li.task').filter({hasText:'Review'})
+  await task.getByRole('link', {name:/Critical path note/}).waitFor()
+  await task.getByRole('checkbox', {name:'Complete to-do'}).click()
+  try { await page.getByRole('heading', {name:/Completed/}).waitFor() }
+  catch (error) {
+    const tasks = path.join(dir, 'Hypothesis Library/content/todos')
+    console.error('To-do state:', await fs.readdir(tasks).then(async names => Promise.all(names.map(name => fs.readFile(path.join(tasks, name), 'utf8')))).catch(() => []), 'Page:', (await page.locator('body').innerText()).slice(-1800))
+    throw error
+  }
+  await page.locator('.completed .task').filter({hasText:'Review'}).getByRole('checkbox', {name:'Reopen to-do'}).waitFor()
+  await page.setViewportSize({ width: 780, height: 720 })
+  await page.getByRole('button', {name:'Menu', exact:true}).click()
+  let failedOnce = false
+  await page.route('**/api/search?*', route => {
+    const q = new URL(route.request().url()).searchParams.get('q')
+    const fail = q === 'broken' && !failedOnce
+    if (fail) failedOnce = true
+    return fail ? route.fulfill({status: 503, json: { message: 'Unavailable' }})
+      : q === 'stale' ? route.fulfill({status: 200, json: { hits: [], index: { ok: false } }})
+      : route.fulfill({status: 200, json: { hits: [{ title: 'A related finding', href: '/notes/example', snippet: 'Relevant evidence', collection: 'notes', page: null }] }})
+  })
+  await page.keyboard.press('Meta+k')
+  const search = page.getByRole('dialog', {name:'Search and navigation'}).getByRole('combobox')
+  await search.fill('query without matching words')
+  await page.getByText('A related finding').waitFor()
+  await search.fill('broken')
+  await page.getByRole('alert').filter({hasText:'Library search failed'}).waitFor()
+  await page.getByRole('button', {name:'Try again'}).click()
+  await page.getByText('A related finding').waitFor()
+  await search.fill('stale')
+  await page.getByText('Results may be incomplete while the search index needs attention.').waitFor()
+  await page.getByRole('button', {name:'Close search'}).click()
+  await page.unroute('**/api/search?*')
+  await page.getByRole('link', {name:'Notebook', exact:true}).first().click()
+  await page.getByRole('heading', {name:'Notebook'}).waitFor()
+  await page.getByRole('button', {name:'Menu', exact:true}).click()
+  await page.getByLabel('Appearance').selectOption('dark')
+  await page.reload()
+  await page.waitForFunction(() => document.querySelector('#appearance')?.value === 'dark')
+  await page.getByRole('button', {name:'Menu', exact:true}).click()
+  await page.getByRole('link', {name:'Settings', exact:true}).first().click()
+  await page.getByText('No saved searches are enabled yet', {exact:false}).waitFor()
+  await page.getByRole('link', {name:'Add or enable a search →'}).waitFor()
+  const state = await page.evaluate(async () => { const s = await window.hypothesisDesktop.mcpStatus(); if(s.state !== 'healthy') return s; await window.hypothesisDesktop.setMcp(false); return window.hypothesisDesktop.mcpStatus() })
+  if (state.state !== 'disabled') throw Error('MCP test: ' + JSON.stringify(state))
+  const enabled = await page.evaluate(() => window.hypothesisDesktop.setMcp(true))
+  if (enabled.state !== 'healthy') throw Error('MCP restart: ' + JSON.stringify(enabled))
+  console.log('PASS: Electron onboarding, note create/edit/reload, linked to-do, search states, narrow navigation, theme persistence and MCP off/on')
+ } finally { if(app) await app.close(); await fs.rm(dir,{recursive:true,force:true}) }
+})().catch(e => {console.error(e);process.exitCode=1})

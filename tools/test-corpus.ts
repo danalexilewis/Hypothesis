@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -11,6 +13,7 @@ import { renderLayout, type LayoutDocument } from '../src/core/layout'
 import { scorePaper } from '../src/core/layout-score'
 import { sha256 } from '../src/core/paths'
 import { extractBbox, runLayout } from '../src/core/pdfbin'
+import { resolveQmd } from '../src/core/qmd'
 import { emptyManifest } from '../src/core/store'
 
 const extended = process.argv.includes('--extended')
@@ -71,6 +74,18 @@ try {
         pngPaths.push(match[1])
       }
     }
+    // Checked against the publisher PDF: the caption and the plotted figure are on page 6.
+    if (item.file === 'plos-homeostasis-2017.pdf') {
+      const page6 = pageText(parsed.body, 6)
+      assert(page6, 'page 6 exists')
+      const quote = 'The intersections of the curves define six individual set points.'
+      assert(page6.includes(quote), 'page 6 exact figure-caption quote')
+      assert(!pageText(parsed.body, 5)?.includes(quote), 'quote must retain its page reference')
+      assert(page6.includes('Fig 2. Reconstruction of set points.'), 'page 6 figure caption')
+      assert(page6.includes('![](figures/p6-2.png)'), 'page 6 plotted figure reference')
+      const figure = await readFile(path.join(doc.markdownPath.slice(0, -3), 'figures/p6-2.png'))
+      assert(figure.readUInt32BE(16) > 100 && figure.readUInt32BE(20) > 100, 'figure has meaningful dimensions')
+    }
     const score = scorePaper({ file: item.file, pages, poppler, title: doc.title, pngPaths })
     assert.equal(score.misses.length, 0, `${item.file} text layer mismatches`)
     for (const row of score.rows) {
@@ -91,6 +106,22 @@ try {
     console.log(`${item.file} · ${pages.length} pages · repeat unchanged`)
   }
   console.log(`${fixtures.length} PDFs · ${pagesChecked} pages · ${figures} PNGs · ${tables} tables · zero dropped fragments`)
+  // QMD's lexical search runs with isolated configuration and cache; it does not load a model.
+  const qmd = resolveQmd()
+  const run = promisify(execFile)
+  const env = { ...process.env, QMD_CONFIG_DIR: path.join(root, 'qmd-config'), XDG_CACHE_HOME: path.join(root, 'qmd-cache') }
+  const qmdRun = (args: string[]) => run(qmd.command, [...qmd.args, '--index', 'corpus', ...args], { env, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 })
+  const qmdReady = await qmdRun(['--version']).then(() => true, () => false)
+  if (!qmdReady) console.log('SKIP isolated QMD search: QMD is unavailable')
+  if (qmdReady) {
+    const homeostasis = Object.values(manifest.documents).find(doc => doc.pdfPath.endsWith('plos-homeostasis-2017.pdf'))
+    assert(homeostasis, 'homeostasis fixture was imported')
+    await qmdRun(['collection', 'add', path.dirname(homeostasis.markdownPath), '--name', 'references', '--mask', '**/*.md'])
+    await qmdRun(['update'])
+    const search = await qmdRun(['search', 'homeostatic modelling thyrotropin thyroxine', '--json', '-n', '20'])
+    assert(search.stdout.includes('plos-homeostasis-2017'), 'isolated QMD search finds the imported article')
+    console.log('Isolated QMD lexical search found the imported article')
+  }
 } finally {
   await rm(root, { recursive: true, force: true })
 }

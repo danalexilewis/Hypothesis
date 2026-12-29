@@ -23,6 +23,7 @@ export function QuoteSaver({
   notes,
   related,
   sourceSha256,
+  unpaged = false,
   updatedAt,
   source,
   project,
@@ -31,6 +32,7 @@ export function QuoteSaver({
 }: {
   referenceId: string
   sourceSha256: string
+  unpaged?: boolean
   notes: { id: string; title: string; revision: string }[]
   related: { id: string; title: string }[]
   updatedAt?: string
@@ -45,11 +47,7 @@ export function QuoteSaver({
   const [noteTitle, setNoteTitle] = useState('')
   const [savedNote, setSavedNote] = useState<{ id: string; title: string }>()
   const reading = useRef<HTMLDivElement>(null)
-  const [choices, setChoices] = useState(projects)
-  const [slug, setSlug] = useState(project ?? projects[0]?.slug ?? '')
-  const [title, setTitle] = useState('')
   const [selection, setSelection] = useState<{ exact: string; page: number; start: number } | null>(null)
-  const [saved, setSaved] = useState<Project>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -89,12 +87,11 @@ export function QuoteSaver({
       const range = selected.getRangeAt(0)
       const start = range.startContainer.parentElement?.closest<HTMLElement>('[data-page]')
       if (!start || !reading.current?.contains(start)) return
-      setSaved(undefined)
       setSavedNote(undefined)
       const block = range.startContainer.parentElement?.closest<HTMLElement>('[data-offset]')
       const exact = selected.toString().trim()
       if (!block || !exact || !start.contains(range.endContainer) || range.intersectsNode(start.querySelector('h2')!)) {
-        setError('Select text within one page, excluding the page number.')
+        setError(unpaged ? 'Select text within the document, excluding the heading.' : 'Select text within one page, excluding the page number.')
         setSelection(null)
         return
       }
@@ -108,7 +105,7 @@ export function QuoteSaver({
     }
     document.addEventListener('selectionchange', capture)
     return () => document.removeEventListener('selectionchange', capture)
-  }, [busy])
+  }, [busy, unpaged])
   // Keep the passage visible when focus moves to the project picker.
   useEffect(() => {
     if (!selection || !CSS.highlights) return
@@ -144,26 +141,6 @@ export function QuoteSaver({
       setBusy(false)
     }
   }
-  async function save() {
-    if (!selection || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      let chosen = choices.find((p) => p.slug === slug)
-      if (!chosen) {
-        chosen = await post<Project>('projects', { title: title.trim() })
-        setChoices([...choices, chosen])
-        setSlug(chosen.slug)
-        setTitle('')
-      }
-      await post('quotes', { project: chosen.slug, referenceId, ...selection })
-      setSaved(chosen)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the quote.')
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
     <div className="columns reader">
       <div ref={reading} className="reading">
@@ -173,8 +150,8 @@ export function QuoteSaver({
         {selection ? (
           <>
             <h2>
-              <Icon name={saved ? 'check' : 'quote'} />
-              {saved || savedNote ? 'Quote saved' : 'Quote'} · Page {selection.page}
+              <Icon name={savedNote ? 'check' : 'quote'} />
+              {savedNote ? 'Quote saved' : 'Quote'}{unpaged ? ' · Document' : ` · Page ${selection.page}`}
             </h2>
             <blockquote>“{selection.exact}”</blockquote>
             {savedNote ? (
@@ -182,13 +159,6 @@ export function QuoteSaver({
                 <p role="status">Saved in {savedNote.title}</p>
                 <Link className="primary" href={'/notes/' + savedNote.id}>
                   Open note <Icon name="right" />
-                </Link>
-              </>
-            ) : saved ? (
-              <>
-                <p role="status">Saved to {saved.title}</p>
-                <Link className="primary" href={'/projects/' + saved.slug}>
-                  Open project <Icon name="right" />
                 </Link>
               </>
             ) : (
@@ -215,7 +185,7 @@ export function QuoteSaver({
                       Note title (optional)
                       <input
                         value={noteTitle}
-                        placeholder="Paper title and page"
+                        placeholder={unpaged ? 'Source title' : 'Paper title and page'}
                         disabled={busy}
                         onChange={(e) => setNoteTitle(e.target.value)}
                       />
@@ -233,40 +203,6 @@ export function QuoteSaver({
                   </label>
                   <button disabled={busy}>{busy ? 'Saving…' : 'Save to notebook'}</button>
                 </form>
-                <details>
-                  <summary>Use in a project draft</summary>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void save()
-                    }}
-                  >
-                    <label>
-                      Save to project
-                      <select disabled={busy} value={slug} onChange={(e) => setSlug(e.target.value)}>
-                        {choices.map((p) => (
-                          <option value={p.slug} key={p.slug}>
-                            {p.title}
-                          </option>
-                        ))}
-                        <option value="">+ New project</option>
-                      </select>
-                    </label>
-                    {!slug && (
-                      <label>
-                        Project name (required)
-                        <input
-                          required
-                          pattern={'.*\\S.*'}
-                          value={title}
-                          disabled={busy}
-                          onChange={(e) => setTitle(e.target.value)}
-                        />
-                      </label>
-                    )}
-                    <button disabled={busy}>{busy ? 'Saving…' : 'Save quote'}</button>
-                  </form>
-                </details>
               </>
             )}
             <button
@@ -275,14 +211,13 @@ export function QuoteSaver({
               onClick={() => {
                 window.getSelection()?.removeAllRanges()
                 setSelection(null)
-                setSaved(undefined)
-                setSavedNote(undefined)
+                          setSavedNote(undefined)
                 setComment('')
                 setNoteTitle('')
                 setError('')
               }}
             >
-              {saved || savedNote ? 'Keep reading' : 'Clear selection'}
+              {savedNote ? 'Keep reading' : 'Clear selection'}
             </button>
           </>
         ) : (
@@ -290,11 +225,11 @@ export function QuoteSaver({
             {source && project ? (
               <>
                 <h2>
-                  <Icon name="check" /> Source · Page {source}
+                  <Icon name="check" /> {unpaged ? 'Source · Document' : `Source · Page ${source}`}
                 </h2>
                 <p>
                   The highlighted passage matches the quote saved in{' '}
-                  {choices.find((p) => p.slug === project)?.title ?? project}.
+                  {projects.find((p) => p.slug === project)?.title ?? project}.
                 </p>
               </>
             ) : (
@@ -302,7 +237,7 @@ export function QuoteSaver({
                 <h2>
                   <Icon name="quote" /> Highlight a passage
                 </h2>
-                <p>Select words on one page to save a quote in your notebook. Click a highlight to reopen its note.</p>
+                <p>{unpaged ? 'Select words in the document' : 'Select words on one page'} to save a quote in your notebook. Click a highlight to reopen its note.</p>
               </>
             )}
           </>

@@ -13,6 +13,7 @@ export function NoteWorkspace({
   children,
   connections,
   outline = [],
+  unpagedReferences = [],
 }: {
   note?: Note
   edit: boolean
@@ -20,6 +21,7 @@ export function NoteWorkspace({
   children?: ReactNode
   connections?: ReactNode
   outline?: { title: string; url: string }[]
+  unpagedReferences?: string[]
 }) {
   const [body, setBody] = useState(note?.body ?? '')
   const { count, items } = useMemo(() => ({ count: wordCount(body), items: links(body) }), [body])
@@ -86,7 +88,7 @@ export function NoteWorkspace({
           {citations.map((h, i) => (
             <a href={'#quote-' + i} key={i}>
               <Icon name="quote" />
-              Quote {i + 1} · Page {h.page}
+              Quote {i + 1} · {unpagedReferences.includes(h.referenceId) ? 'Document' : `Page ${h.page}`}
             </a>
           ))}
           {mentioned.map((item) => (

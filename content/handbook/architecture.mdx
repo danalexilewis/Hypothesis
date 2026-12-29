@@ -1,11 +1,11 @@
 ---
 title: How the library is built
-description: Local PDF conversion, search and the files they share.
+description: Local source import, search and the files they share.
 ---
 
 The page, the `hypothesis` command, and the agent tools call the same handlers. The page and the command can import and save. The agent tools on the network can only read.
 
-The desktop app includes PDF conversion, qmd and a read-only MCP service. Choose **Library → Open Papers Folder** to add published PDFs, then choose Import. **Library → Open Markdown Folder** takes you to the studies, notes and projects. Back up the whole Hypothesis Library folder. The app keeps its search index and credentials separately in its profile.
+The desktop app includes PDF conversion, qmd and a read-only MCP service. Choose **Import sources** to preview a published PDF or a local Markdown, plain text or modern Word document and approve it for import. Settings lets you select the downloads folder shown for review; its default is the library’s Papers folder. **Library → Open Markdown Folder** takes you to the studies, notes and projects. Back up the whole Hypothesis Library folder. The app keeps its search index and credentials separately in its profile.
 
 For native installations, `hypothesis serve` listens on `127.0.0.1`:
 
@@ -15,12 +15,18 @@ For native installations, `hypothesis serve` listens on `127.0.0.1`:
 
 With the optional publication flag, Tailscale serves the path `/hypothesis` and strips that prefix. The app expects the prefix, so the door on 3310 puts it back. A request for `/mcp` is sent to 8787 instead. The bearer key for that server is `library/mcp-token`.
 
-Studies, the handbook, notes, and projects are markdown under `content/`. The index, the import receipts, and the graph are JSON under `library/`. qmd indexes the markdown. The name of that index is `hypothesis`. Cmd-K and the search box use it. Ctrl-Shift-K or Cmd-Shift-K searches this handbook on its own.
+Studies, the handbook and notes are markdown under `content/`; older project files remain there for recovery. Import receipts and the graph are under `library/`. QMD indexes studies, handbook and notes. The name of that index is `hypothesis`. Cmd-K and the search box use it. Ctrl-Shift-K or Cmd-Shift-K searches the current Notebook, Sources or Help section.
 
 A PDF becomes a study only after the clinical gate and a check that every kept sentence is in the Poppler text of that page. The layout step may reorder columns. It may not add words. The receipt in `library/receipts.json` is the record of the decision, including a refusal.
 
-A project is a folder: `project.mdx` for the document and `quotes.json` for the saved hits and quotes. The appendix is built when the project is opened. A quote that is not an exact span of the page is not stored.
+Existing projects remain in their folders with `project.mdx` and `quotes.json`; they are available read-only. New passages are saved to notes, and must match the source page exactly.
 
-Searches in the header edits the weekly list in `watch/registry.json`. The default run is Sunday at 21:00, New Zealand time. The run writes `ingestion/<timestamp>/` and points `ingestion/latest.json` at it. That folder is a source of records. It is not part of the library until a PDF is imported.
+Saved searches edits queries in `watch/registry.json`; Settings controls their schedule. On macOS, optional background searching checks while you are signed in, including when the app is closed. It does not wake the computer; missed weeks are combined into one run after wake or sign-in. Desktop background scheduling is currently macOS only. Runs write `ingestion/<timestamp>/` and update `ingestion/latest.json`. Unseen findings from earlier successful runs remain visible, with duplicate URLs combined. These records are not studies until a PDF is approved and imported.
+
+A selected finding may offer a public PMC PDF. Otherwise, choose a local PDF. Both paths screen the complete text layer before preview and repeat screening on approval. Local approval checks that the file has not changed; remote approval uses the same bytes held in memory. Refused material is not copied or indexed. The gate cannot guarantee detection of every patient identifier.
+
+Local UTF-8 `.md`, `.txt` and modern `.docx` files are screened and reviewed before approval. Their exact original bytes are stored locally; their source text is indexed. Word text is extracted locally and may simplify layout and tables. Images are not OCR-screened; review the original Word document for patient data. Legacy `.doc`, macros and embedded objects are not supported, and links are not fetched.
+
+The optional Hypothesis network exchanges selected Markdown papers and notes, never the original source file or figures. Word-sourced Markdown is unpaged, and its source and fidelity are unverified for recipients. Public shares use a magnet, and specific-recipient shares use a direct authenticated connection. Incoming Markdown is screened and reviewed before it is saved. A peer's claim about the source is not independently verified; check the original before citing it.
 
 The longer map, including ports, file names, and the import steps, is `ARCHITECTURE.md` in the repository.

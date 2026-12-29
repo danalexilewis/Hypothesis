@@ -2,9 +2,10 @@
 
 import { resultSnippet, resultUrl } from './passages'
 import { Command } from 'cmdk'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from './icon'
+import { peerSharingEnabled } from '@/src/core/sharing-availability'
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
@@ -16,17 +17,42 @@ interface Hit {
   page: number | null
 }
 
+const destinations = [
+  ['Connect an agent', '/handbook/agents'],
+  ['Library', '/'],
+  ['Sources', '/references'],
+  ['Help', '/handbook'],
+  ['Notebook', '/notes'],
+  ['Sharing', '/sharing'],
+  ['To-dos', '/todos'],
+  ['Searches', '/searches'],
+  ['Graph', '/graph'],
+  ['Import sources', '/import'],
+  ['Settings', '/settings'],
+] as const
+
+type SearchState = { query: string; status: 'loading' | 'success' | 'error'; hits: Hit[]; indexWarning?: boolean }
+
 export function Commander() {
   const router = useRouter()
+  const path = usePathname()
+  const [contextual, setContextual] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<Hit[]>([])
+  const [search, setSearch] = useState<SearchState | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const term = query.trim()
+  const currentSearch = search?.query === term ? search : null
+  const navigation = destinations.filter(([label, href]) =>
+    (peerSharingEnabled || href !== '/sharing') && term.toLowerCase().split(/\s+/).every((word) => label.toLowerCase().includes(word)),
+  )
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
+        setContextual(event.shiftKey)
         setOpen((value) => !value)
       }
     }
@@ -35,24 +61,36 @@ export function Commander() {
   }, [])
 
   useEffect(() => {
-    if (!open || query.trim().length < 2) {
-      setHits([])
+    if (!open || term.length < 2) {
+      setSearch(null)
       return
     }
     const controller = new AbortController()
+    let active = true
+    setSearch({ query: term, status: 'loading', hits: [] })
     const handle = setTimeout(() => {
-      void fetch(`${base}/api/search?q=${encodeURIComponent(query)}&limit=8`, { signal: controller.signal })
-        .then((response) => response.json())
-        .then((body: { hits?: Hit[] }) => setHits(body.hits ?? []))
+      const contextualApi = path.startsWith('/notes') ? 'notebook-search' : path.startsWith('/references') ? 'reference-search' : 'docs-search'
+      const url = contextual ? `${base}/api/${contextualApi}?query=${encodeURIComponent(term)}` : `${base}/api/search?q=${encodeURIComponent(term)}&limit=8`
+      void fetch(url, { signal: controller.signal })
+        .then((response) => {
+          if (!response.ok) throw new Error('Search failed')
+          return response.json()
+        })
+        .then((body: { hits?: Hit[]; index?: { ok?: boolean } } | Hit[]) => {
+          const hits = Array.isArray(body) ? body : body.hits
+          if (!Array.isArray(hits)) throw new Error('Invalid search response')
+          if (active) setSearch({ query: term, status: 'success', hits, indexWarning: !Array.isArray(body) && body.index?.ok === false })
+        })
         .catch(() => {
-          if (!controller.signal.aborted) setHits([])
+          if (active) setSearch({ query: term, status: 'error', hits: [] })
         })
     }, 180)
     return () => {
+      active = false
       controller.abort()
       clearTimeout(handle)
     }
-  }, [open, query])
+  }, [open, term, attempt, contextual, path])
 
   useEffect(() => {
     const panel = dialog.current
@@ -75,13 +113,13 @@ export function Commander() {
     >
       <div onClick={(event) => event.stopPropagation()}>
         {open && (
-          <Command label="Hypothesis commander">
+          <Command label="Hypothesis commander" shouldFilter={false}>
             <div className="command-search">
               <Icon name="search" size={22} />
               <Command.Input
                 value={query}
                 onValueChange={setQuery}
-                placeholder="Search the library, or jump"
+                placeholder={contextual ? 'Search this section' : 'Search the library, or jump'}
                 autoFocus
               />
               <button aria-label="Close search" type="button" onClick={() => setOpen(false)}>
@@ -89,7 +127,16 @@ export function Commander() {
               </button>
             </div>
             <Command.List>
-              <Command.Empty>No matches yet. Enter a word from a paper.</Command.Empty>
+              {term.length >= 2 && (!currentSearch || currentSearch.status === 'loading') && (
+                <div role="status">Searching the library…</div>
+              )}
+              {currentSearch?.status === 'error' && (
+                <div role="alert">Library search failed. <button type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button></div>
+              )}
+              {currentSearch?.status === 'success' && currentSearch.indexWarning && <div role="status">Results may be incomplete while the search index needs attention.</div>}
+              {currentSearch?.status === 'success' && currentSearch.hits.length === 0 && (
+                <div role="status">No library matches.</div>
+              )}
               {query.trim() && (
                 <Command.Item
                   value={query + ' search library'}
@@ -99,7 +146,7 @@ export function Commander() {
                 </Command.Item>
               )}
               <Command.Group heading="Library">
-                {hits.map((hit) => (
+                {currentSearch?.hits.map((hit) => (
                   <Command.Item
                     key={`${hit.href}-${hit.snippet.slice(0, 24)}`}
                     value={`${hit.title} ${hit.snippet}`}
@@ -112,17 +159,11 @@ export function Commander() {
                   </Command.Item>
                 ))}
               </Command.Group>
-              <Command.Group heading="Go to">
-                <Command.Item onSelect={() => go('/handbook/agents')}>Connect an agent</Command.Item>
-                <Command.Item onSelect={() => go('/')}>Library</Command.Item>
-                <Command.Item onSelect={() => go('/handbook')}>Help</Command.Item>
-                <Command.Item onSelect={() => go('/notes')}>Notebook</Command.Item>
-                <Command.Item onSelect={() => go('/todos')}>To-dos</Command.Item>
-                <Command.Item onSelect={() => go('/projects')}>Project drafts</Command.Item>
-                <Command.Item onSelect={() => go('/searches')}>Searches</Command.Item>
-                <Command.Item onSelect={() => go('/graph')}>Graph</Command.Item>
-                <Command.Item onSelect={() => go('/import')}>Import PDFs</Command.Item>
-              </Command.Group>
+              {navigation.length > 0 && <Command.Group heading="Go to">
+                {navigation.map(([label, href]) => (
+                  <Command.Item key={href} onSelect={() => go(href)}>{label}</Command.Item>
+                ))}
+              </Command.Group>}
             </Command.List>
           </Command>
         )}

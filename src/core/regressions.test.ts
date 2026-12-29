@@ -30,12 +30,12 @@ describe('conversion and retrieval', () => {
     expect(pageText(body, 10)).toBe('Example')
   })
 
-  it('keeps the subfolder in qmd reference and project links', () => {
+  it('keeps reference subfolders and excludes legacy project results', () => {
     const hits = parseQmdJson(JSON.stringify([
       { file: 'qmd://references/reviews/thyroid.md' },
       { file: 'qmd://projects/review/project.mdx' },
       { file: 'C:\\content\\references\\nested\\paper.md' },
     ]))
-    expect(hits.map(hit => hit.href)).toEqual(['/references/reviews/thyroid', '/projects/review', '/references/nested/paper'])
+    expect(hits.map(hit => hit.href)).toEqual(['/references/reviews/thyroid', '/references/nested/paper'])
   })
 })

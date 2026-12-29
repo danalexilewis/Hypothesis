@@ -76,14 +76,18 @@ export async function saveIndexStatus(root: string, status: IndexStatus): Promis
 
 export async function fingerprintContent(root: string): Promise<string> {
   const files: string[] = []
-  for (const directory of [referencesDir(root), notesDir(root), handbookDir(root), projectsDir(root)]) {
+  for (const directory of [referencesDir(root), notesDir(root), handbookDir(root)]) {
     await collect(directory, files)
   }
   files.sort()
   const parts: string[] = []
-  for (const file of files) {
-    const info = await stat(file)
-    parts.push(`${path.relative(root, file)}\0${info.size}\0${info.mtimeMs}`)
+  // Bound parallel metadata reads without changing the fingerprint's order.
+  for (let index = 0; index < files.length; index += 32) {
+    const batch = files.slice(index, index + 32)
+    const infos = await Promise.all(batch.map(file => stat(file)))
+    for (let offset = 0; offset < batch.length; offset++) {
+      parts.push(`${path.relative(root, batch[offset])}\0${infos[offset].size}\0${infos[offset].mtimeMs}\0${infos[offset].ctimeMs}`)
+    }
   }
   return sha256(parts.join('\n'))
 }
@@ -138,20 +142,6 @@ export async function buildGraph(root: string): Promise<GraphFile> {
     }
   }
 
-  const projects = await listProjectSlugs(root)
-  for (const slug of projects) {
-    nodes.push({ id: `project:${slug}`, title: slug, kind: 'project', href: `/projects/${slug}` })
-    const file = await readProjectFile(root, slug)
-    const seen = new Set<string>()
-    for (const quote of file.quotes) {
-      edges.push({ from: `project:${slug}`, to: quote.referenceId, kind: 'quote', origin: 'quote' })
-      seen.add(quote.referenceId)
-    }
-    for (const hit of file.hits) {
-      if (seen.has(hit.referenceId)) continue
-      edges.push({ from: `project:${slug}`, to: hit.referenceId, kind: 'consulted', origin: 'quote' })
-    }
-  }
   const notes = await listNotes(root)
   const known = new Map(nodes.map(n=>[n.href,n.id]))
   for (const note of notes) known.set('/notes/'+note.id,'note:'+note.id)

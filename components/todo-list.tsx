@@ -37,9 +37,13 @@ export function TaskControl({
       if (!response.ok) throw new Error()
       if (!id) {
         setVersion((v) => v + 1)
-        router.replace('/todos')
+        // Replacing and refreshing at the same time can render an older task list
+        // after the next interaction. A query-linked draft only needs one navigation.
+        if (window.location.search) router.replace('/todos')
+        else router.refresh()
+      } else {
+        router.refresh()
       }
-      router.refresh()
     } catch {
       setError(true)
     } finally {

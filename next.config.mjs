@@ -1,7 +1,3 @@
-import { createMDX } from 'fumadocs-mdx/next'
-
-const withMDX = createMDX()
-
 /** @type {import('next').NextConfig} */
 const basePath = process.env.HYPOTHESIS_BASE_PATH ?? '/hypothesis'
 
@@ -12,11 +8,13 @@ const config = {
       '/*': ['library/**/*', 'examples/**/*', 'tools/**/*', 'Papers/**/*', 'content/**/*', '.git/**/*', '.env*'],
     },
   } : {}),
+  serverExternalPackages: ['webtorrent', 'memory-chunk-store'],
   reactStrictMode: true,
+  devIndicators: false,
   basePath,
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
   },
 }
 
-export default withMDX(config)
+export default config

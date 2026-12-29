@@ -5,6 +5,7 @@ import { stringify } from 'yaml'
 import { z } from 'zod'
 import { links, wordCount } from './links'
 import { pageText } from './document'
+import { isUnpagedSource } from './source-text'
 import { parseFrontmatter } from './frontmatter'
 import { notesDir, sha256, writeText } from './paths'
 import { loadManifest } from './store'
@@ -63,13 +64,18 @@ export async function listNotes(root: string) {
     if (error.code === 'ENOENT') return []
     throw error
   })
-  const entries: Note[] = []
-  for (const file of names) {
-    if (!file.endsWith('.md')) continue
-    const note = await readNote(root, file.slice(0, -3))
-    if (note) entries.push(note)
-  }
-  return entries.sort((a, b) => b.created.localeCompare(a.created))
+  const files = names.filter((file) => file.endsWith('.md'))
+  const found: (Note | null)[] = new Array(files.length)
+  let next = 0
+  // A bounded number of readers avoids one filesystem round-trip at a time without
+  // opening every note at once. Preserve directory order for equal timestamps.
+  await Promise.all(Array.from({ length: Math.min(16, files.length) }, async () => {
+    while (next < files.length) {
+      const index = next++
+      found[index] = await readNote(root, files[index].slice(0, -3))
+    }
+  }))
+  return found.filter((note): note is Note => note !== null).sort((a, b) => b.created.localeCompare(a.created))
 }
 
 // Highlights are annotations on immutable page text. Never write into the paper itself.
@@ -81,21 +87,30 @@ export async function saveNote(
     highlight?: z.infer<typeof passageSchema>
     addTo?: { id: string; revision: string }
     edit?: { id: string; revision: string }
+    /** Internal identifier for a new, reviewed network item. */
+    newId?: string
+    /** Retain the exact body of an explicitly reviewed network snapshot. */
+    preserveBody?: boolean
   },
+  canProceed?: () => boolean,
 ) {
   const target = input.edit ?? input.addTo
+  if (input.newId && (target || !slug.safeParse(input.newId).success)) throw new Error('Invalid new note identifier.')
+  if (input.preserveBody && (target || input.highlight)) throw new Error('A shared snapshot must be saved as a new note.')
   const existing = target ? await readNote(root, target.id) : null
   if (target && (!existing || target.revision !== existing.revision))
     throw new Error('This note changed on disk. Reload before editing it.')
   if (input.addTo && !input.highlight) throw new Error('Select a passage first.')
   const highlights = existing?.highlights ?? []
+  let unpagedHighlight = false
   if (input.highlight) {
     if (input.edit) throw new Error('The original highlight cannot be replaced.')
     const h = input.highlight
     const doc = (await loadManifest(root)).documents[h.referenceId]
     if (!doc?.markdownPath || !h.exact.trim()) throw new Error('Select a passage in a library paper.')
     const parsed = parseFrontmatter(await readFile(doc.markdownPath, 'utf8'))
-    const text = pageText(parsed?.body ?? '', h.page)
+    const text = pageText(parsed?.body ?? '', h.page, doc.method)
+    unpagedHighlight = isUnpagedSource(doc.method)
     const highlight = { ...h, title: doc.title }
     if (text == null || !matchesHighlight(highlight, text, doc.sourceSha256))
       throw new Error('The selected words do not match this page. Reload the paper and select again.')
@@ -116,9 +131,9 @@ export async function saveNote(
   const title =
     input.addTo && existing
       ? existing.title
-      : input.title.trim() || (first ? first.title + ' · Page ' + first.page : '')
-  const body = [input.addTo ? existing?.body : '', input.body.trim()].filter(Boolean).join('\n\n')
-  if (!title || (!body && !first)) throw new Error('Enter a title and some text.')
+      : input.title.trim() || (first ? first.title + (unpagedHighlight ? ' · Passage' : ' · Page ' + first.page) : '')
+  const body = input.preserveBody ? input.body : [input.addTo ? existing?.body : '', input.body.trim()].filter(Boolean).join('\n\n')
+  if (!title || (!body.trim() && !first)) throw new Error('Enter a title and some text.')
   const base = title
     .normalize('NFKC')
     .toLowerCase()
@@ -127,6 +142,7 @@ export async function saveNote(
     .replace(/^-+|-+$/g, '')
   const id =
     existing?.id ??
+    input.newId ??
     (first || !base || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(base) ? 'note-' + randomUUID() : base)
   const file = path.join(notesDir(root), id + '.md')
   const created = existing?.created ?? new Date().toISOString()
@@ -149,8 +165,9 @@ export async function saveNote(
     }
   }
   const front = stringify(data, { lineWidth: 0 })
-  const markdown = '---\n' + front + '---\n\n' + body + '\n'
+  const markdown = '---\n' + front + '---\n' + (input.preserveBody ? body : '\n' + body + '\n')
   await mkdir(notesDir(root), { recursive: true })
+  if (canProceed && !canProceed()) throw new Error('Saving was cancelled.')
   if (existing) await writeText(file, markdown)
   else {
     try {

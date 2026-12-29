@@ -1,9 +1,11 @@
 import { sha256 } from './paths'
+import { isUnpagedSource, unpagedSourceText } from './source-text'
 import type { AssembledPage } from './bbox'
 import {
   emitDocument,
   extractedLinks,
   manualLinks,
+  type ApprovedCitation,
   type LinkRecord,
   type StudyFrontmatter,
   type VersionRecord,
@@ -38,6 +40,7 @@ export function studyDocument(input: {
   layout?: string
   model?: string
   previous: Record<string, unknown> | undefined
+  approvedCitation?: ApprovedCitation
   now: string
 }): { markdown: string; frontmatter: StudyFrontmatter; body: string } {
   const previousVersion = typeof input.previous?.version === 'number' ? input.previous.version : 0
@@ -60,6 +63,7 @@ export function studyDocument(input: {
     title: input.title,
     id: input.id,
     kind: 'reference',
+    ...(input.approvedCitation ? { citation: input.approvedCitation } : input.previous?.citation && typeof input.previous.citation === 'object' ? { citation: input.previous.citation as ApprovedCitation } : {}),
     version,
     source: {
       pdf: input.pdfPath,
@@ -96,7 +100,8 @@ function mergeLinks(extracted: LinkRecord[], manual: LinkRecord[]): LinkRecord[]
   )
 }
 
-export function pageText(body: string, page: number): string | null {
+export function pageText(body: string, page: number, method = ''): string | null {
+  if (isUnpagedSource(method)) return page === 1 ? unpagedSourceText(body, method) : null
   const sections = body.split(/\n(?=## Page \d+(?:\n|$))/)
   const section = sections.find(part => part.split('\n', 1)[0] === '## Page ' + page)
   return section == null ? null : section.replace(/^## Page \d+/, '').trim()

@@ -43,6 +43,7 @@ export function Papers({ papers }: { papers: Paper[] }) {
           <h2>
             Papers <small>{papers.length}</small>
           </h2>
+          <Link href="/references" className="action">Browse all sources <Icon name="right" /></Link>
           <label className="order">
             <Icon name="sort" />
             <select aria-label="Sort papers" value={sort} onChange={(e) => setSort(e.target.value)}>
@@ -58,7 +59,7 @@ export function Papers({ papers }: { papers: Paper[] }) {
             <span>
               <strong>{p.title}</strong>
               <small>
-                {p.method === 'transcription' ? 'Transcription' : 'PDF'} · Added{' '}
+                {p.method === 'transcription' ? 'Transcription' : p.method === 'local-text' ? 'Text source' : p.method === 'shared-text' || p.method === 'shared-markdown' ? 'Shared Markdown' : 'PDF'} · Added{' '}
                 {new Date(p.updatedAt).toLocaleDateString('en-GB', {
                   day: 'numeric',
                   month: 'short',
@@ -82,7 +83,7 @@ export function Papers({ papers }: { papers: Paper[] }) {
             <strong>{current.title}</strong>
             <progress value={resume.page} max={resume.total} aria-label="Reading progress" />
             <span className="between">
-              Resume on page {resume.page} of {resume.total} <Icon name="right" />
+              {current.method === 'local-text' || current.method === 'shared-text' ? 'Continue reading' : `Resume on page ${resume.page} of ${resume.total}`} <Icon name="right" />
             </span>
           </Link>
         ) : (
@@ -124,7 +125,7 @@ export function Results({ hits, query }: { hits: Hit[]; query: string }) {
       <section className="empty">
         <h2>No matches</h2>
         <p>Try a shorter phrase or check the spelling.</p>
-        <Link href="/">Browse papers</Link>
+        <Link href="/references">Browse sources</Link>
       </section>
     )
   const shown = (key: string) => hits.filter((h) => !key || h.collection === key)

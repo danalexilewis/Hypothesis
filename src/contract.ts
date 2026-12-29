@@ -85,18 +85,26 @@ const watchPubmed = z.object({
   enabled: z.boolean(),
 })
 
+const watchEuropePmc = z.object({
+  id: z.string(),
+  kind: z.literal('europepmc'),
+  query: z.string(),
+  retmax: z.number(),
+  enabled: z.boolean(),
+})
+
 const watchRegistry = z.object({
   schedule: z.object({
     weekday,
     time: z.string(),
     timezone: z.string(),
   }),
-  searches: z.array(z.discriminatedUnion('kind', [watchFeed, watchPubmed])),
+  searches: z.array(z.discriminatedUnion('kind', [watchFeed, watchPubmed, watchEuropePmc])),
 })
 
 const watchReport = z.object({
   id: z.string(),
-  kind: z.enum(['feed', 'pubmed']),
+  kind: z.enum(['feed', 'pubmed', 'europepmc']),
   ok: z.boolean(),
   error: z.string().nullable(),
   staged: z.number(),

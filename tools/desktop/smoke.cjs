@@ -26,12 +26,25 @@ async function test() {
     const base = ready.origin + '/hypothesis'
     const headers = { 'X-Hypothesis-Session': ready.secret, 'Content-Type': 'application/json' }
     assert.equal((await fetch(base)).status, 403)
-    assert.match(await (await fetch(base + '/import', { headers })).text(), /Import Papers folder/)
-    fs.copyFileSync(fixture, path.join(root, 'Papers', 'test.pdf'))
-    const ingest = async () => {
-      const response = await fetch(base + '/api/ingest', { headers, method: 'POST', body: '{"path":"/papers"}' })
+    assert.match(await (await fetch(base + '/import', { headers })).text(), /Choose a PDF/)
+    const candidate = path.join(root, 'Papers', 'test.pdf')
+    fs.copyFileSync(fixture, candidate)
+    const previewRequest = async (body) => {
+      const response = await fetch(base + '/api/pdf-preview', { headers, method: 'POST', body: JSON.stringify(body) })
       assert.equal(response.status, 200)
-      return (await response.json()).receipts[0]
+      return response.json()
+    }
+    const first = await previewRequest({ action: 'preview', path: candidate })
+    assert.equal(first.status, 'ready')
+    fs.appendFileSync(candidate, '\nchanged')
+    assert.equal((await previewRequest({ action: 'approve', token: first.token })).status, 'changed')
+    fs.copyFileSync(fixture, candidate)
+    const ingest = async () => {
+      const preview = await previewRequest({ action: 'preview', path: candidate })
+      assert.equal(preview.status, 'ready')
+      const approval = await previewRequest({ action: 'approve', token: preview.token })
+      assert.equal(approval.status, 'approved')
+      return approval.result
     }
     const receipt = await ingest()
     assert.equal(receipt.decision, 'study', receipt.detail)
@@ -67,7 +80,17 @@ async function test() {
     const pdf = await fetch(base + '/pdfs/' + receipt.id, { headers })
     assert.equal(pdf.headers.get('content-type'), 'application/pdf')
     assert(Buffer.from(await pdf.arrayBuffer()).equals(fs.readFileSync(fixture)))
-    console.log('PASS', process.platform, process.arch, receipt.pages, 'pages, Markdown, repeat import, qmd, authenticated read-only MCP and UI search')
+    const peerHeaders = { ...headers, Origin: ready.origin }
+    const identity = await fetch(base + '/api/peers', { headers: peerHeaders, method: 'POST', body: '{"action":"identity"}' })
+    assert.equal(identity.status, 200)
+    const identityResult = await identity.json()
+    assert.match(identityResult.certificate, /BEGIN CERTIFICATE/)
+    assert(!JSON.stringify(identityResult).includes('PRIVATE KEY'))
+    assert.equal((await fetch(base + '/api/peers', { headers: peerHeaders, method: 'POST', body: '{"action":"stop"}' })).status, 200)
+    const torrents = await fetch(base + '/api/torrents', { headers })
+    assert.equal(torrents.status, 200)
+    assert.deepEqual((await torrents.json()).shares, [])
+    console.log('PASS', process.platform, process.arch, receipt.pages, 'pages, verified preview/import, qmd, authenticated read-only MCP, public share readiness and private peer identity')
   } finally {
     clearTimeout(timer)
     if (child.exitCode === null && !child.signalCode) {

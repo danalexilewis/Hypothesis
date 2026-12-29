@@ -1,32 +1,59 @@
+import { PageBar, ImportAction, ViewLinks } from '@/components/page-bar'
 import Link from 'next/link'
 import { Icon } from '@/components/icon'
 import { references } from '@/lib/references'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ReferencesPage() {
+export default async function ReferencesPage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
   const { papers } = await references()
+  const recent = (await searchParams).sort === 'recent'
+  const ordered = recent ? [...papers].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : papers
   return (
-    <div>
-      <div className="wrap notebook-content">
-        <div className="between">
-          <h1>Sources</h1>
-          <Link className="primary" href="/import">
-            <Icon name="plus" /> Import sources
-          </Link>
-        </div>
-        <p className="page-description">Papers and documents imported into your library. Open a source to read it and save passages to your notebook.</p>
+    <>
+      <PageBar actions={<ImportAction />}>
+        <ViewLinks
+          label="Sort sources"
+          links={[
+            ['Title A–Z', '/references'],
+            ['Recently added', '/references?sort=recent'],
+          ]}
+          current={recent ? '/references?sort=recent' : '/references'}
+        />
+      </PageBar>
+      <main className="wrap notebook-content">
+        <h1>Sources</h1>
         {papers.length ? (
           <section className="notebook-group">
-            <div className="between"><h2>All sources <small>{papers.length}</small></h2></div>
+            <div className="between">
+              <span className="meta">
+                {papers.length} {papers.length === 1 ? 'source' : 'sources'}
+              </span>
+              <Link href="/import?view=history">Import history</Link>
+            </div>
             <ul className="note-list">
-              {papers.map((paper) => (
+              {ordered.map((paper) => (
                 <li key={paper.id}>
-                  <Link href={'/references/' + paper.id}>
+                  <Link href={'/references/' + paper.id + (recent ? '?from=recent' : '?from=sources')}>
                     <Icon name="book" size={21} />
                     <span>
                       <strong>{paper.title}</strong>
-                      <small>{paper.method === 'transcription' ? 'Transcription' : paper.method === 'local-text' ? 'Text source' : paper.method === 'shared-text' || paper.method === 'shared-markdown' ? 'Shared Markdown' : 'PDF'} · Added {new Date(paper.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</small>
+                      <small>
+                        {paper.method === 'transcription'
+                          ? 'Transcription'
+                          : paper.method === 'local-text'
+                            ? 'Text source'
+                            : paper.method === 'shared-text' || paper.method === 'shared-markdown'
+                              ? 'Shared Markdown'
+                              : 'PDF'}{' '}
+                        · Added{' '}
+                        {new Date(paper.updatedAt).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                          timeZone: 'UTC',
+                        })}
+                      </small>
                     </span>
                     <Icon name="next" />
                   </Link>
@@ -38,10 +65,12 @@ export default async function ReferencesPage() {
           <section className="margin-note notebook-empty">
             <h2>Start with a paper</h2>
             <p>Import a paper or document to read it here and search its text. Your files stay on this computer.</p>
-            <Link className="action" href="/import">Import sources <Icon name="right" /></Link>
+            <Link className="action" href="/handbook#import-sources">
+              How import works <Icon name="right" />
+            </Link>
           </section>
         )}
-      </div>
-    </div>
+      </main>
+    </>
   )
 }

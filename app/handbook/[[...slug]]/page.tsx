@@ -1,3 +1,4 @@
+import { PageBar, SectionSearch } from '@/components/page-bar'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import ReactMarkdown from 'react-markdown'
@@ -15,25 +16,61 @@ function headingText(children: ReactNode): string {
 export default async function Page({ params }: { params: Promise<{ slug?: string[] }> }) {
   const page = await handbookPage((await params).slug)
   if (!page) notFound()
-  const pages = await Promise.all(handbookSlugs.map((slug) => handbookPage(slug === 'index' ? [] : [slug])))
-  return <main className="wrap handbook-layout">
-    <nav className="handbook-nav" aria-label="Help topics">
-      <span className="nav-label">Help topics</span>
-      {pages.map((item) => item && <Link key={item.slug} href={item.slug === 'index' ? '/handbook' : '/handbook/' + item.slug} aria-current={item.slug === page.slug ? 'page' : undefined}>{item.title}</Link>)}
-    </nav>
-    <article className="handbook-article">
-      <p className="eyebrow">Hypothesis guide</p>
-      <h1>{page.title}</h1>
-      <p className="page-description">{page.description}</p>
-      <div className="prose"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-        a: ({ href, children, ...props }) => href?.startsWith('/') ? <Link href={href}>{children}</Link> : <a href={href} {...props}>{children}</a>,
-        h2: ({ children, node: _node, ...props }) => <h2 {...props} id={headingText(children).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}>{children}</h2>,
-      }}>{page.body}</ReactMarkdown></div>
-    </article>
-  </main>
+  const related: Record<string, [string, string]> = {
+    index: ['/', 'Open library'],
+    assembly: ['/import', 'Import sources'],
+    sharing: ['/sharing', 'Open sharing'],
+    projects: ['/projects', 'View projects'],
+    agents: ['/settings', 'Settings'],
+    architecture: ['/references', 'Browse sources'],
+  }
+  const [href, label] = related[page.slug]
+  return (
+    <>
+      <PageBar actions={<Link href={href}>{label}</Link>}>
+        <SectionSearch section="Help" />
+      </PageBar>
+      <main className="wrap narrow">
+        <article className="handbook-article">
+          <h1>{page.title}</h1>
+          <p className="page-description">{page.description}</p>
+          <div className="prose">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                a: ({ href, children, ...props }) =>
+                  href?.startsWith('/') ? (
+                    <Link href={href}>{children}</Link>
+                  ) : (
+                    <a href={href} {...props}>
+                      {children}
+                    </a>
+                  ),
+                h2: ({ children, node: _node, ...props }) => (
+                  <h2
+                    {...props}
+                    id={headingText(children)
+                      .toLowerCase()
+                      .replace(/[^\p{L}\p{N}]+/gu, '-')
+                      .replace(/^-|-$/g, '')}
+                  >
+                    {children}
+                  </h2>
+                ),
+              }}
+            >
+              {page.body}
+            </ReactMarkdown>
+          </div>
+        </article>
+      </main>
+    </>
+  )
 }
 
-export function generateStaticParams() { return handbookSlugs.map((slug) => ({ slug: slug === 'index' ? [] : [slug] })) }
+export function generateStaticParams() {
+  return handbookSlugs.map((slug) => ({ slug: slug === 'index' ? [] : [slug] }))
+}
 export async function generateMetadata({ params }: { params: Promise<{ slug?: string[] }> }) {
   const page = await handbookPage((await params).slug)
   return page ? { title: `${page.title} — Hypothesis` } : {}

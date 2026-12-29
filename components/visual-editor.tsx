@@ -86,7 +86,7 @@ export default function VisualEditor({
     }
   }
   handleKey.current = menu.key
-  if (!editor) return <p role="status">Opening editor…</p>
+  if (!editor) return <p className="editor-loading" role="status">Opening editor…</p>
   function button(label: string, text: string, active: boolean, run: () => void) {
     return (
       <button

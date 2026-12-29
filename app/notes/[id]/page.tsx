@@ -1,3 +1,4 @@
+import { PageBar, BackLink, NoteEditorBar } from '@/components/page-bar'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { LinkedText } from '@/components/linked-text'
@@ -27,25 +28,30 @@ export default async function NotePage({
   if (!note) notFound()
   const edit = (await searchParams).edit === '1'
   const manifest = await loadManifest(hypothesisRoot())
-  const unpagedReferences = note.highlights.filter(highlight => isUnpagedSource(manifest.documents[highlight.referenceId]?.method)).map(highlight => highlight.referenceId)
+  const unpagedReferences = note.highlights
+    .filter((highlight) => isUnpagedSource(manifest.documents[highlight.referenceId]?.method))
+    .map((highlight) => highlight.referenceId)
   const outline = edit
     ? []
     : fromMarkdown(note.body).children.flatMap((node) =>
         node.type === 'heading' ? [{ title: toString(node), url: '#section-' + node.position?.start.line }] : [],
       )
   return (
-    <div>
-      <div className="wrap notebook-content has-details">
-        <div className="between note-tools">
-          <Link className="action" href="/notes">
-            <Icon name="left" /> All notes
-          </Link>
-          {!edit && (
-            <Link className="secondary" href={'/notes/' + id + '?edit=1'}>
+    <>
+      {edit ? (
+        <NoteEditorBar cancel={'/notes/' + id} />
+      ) : (
+        <PageBar
+          actions={
+            <Link className="bar-primary" href={'/notes/' + id + '?edit=1'}>
               Edit note
             </Link>
-          )}
-        </div>
+          }
+        >
+          <BackLink href="/notes">All notes</BackLink>
+        </PageBar>
+      )}
+      <main className="wrap notebook-content">
         <h1>{edit ? 'Edit note' : note.title}</h1>
         <NoteWorkspace
           key={note.revision + String(edit)}
@@ -88,12 +94,14 @@ export default async function NotePage({
                   highlight.page
                 }
               >
-                {highlight.title} · {unpagedReferences.includes(highlight.referenceId) ? 'Document' : `Page ${highlight.page}`} <Icon name="right" />
+                {highlight.title} ·{' '}
+                {unpagedReferences.includes(highlight.referenceId) ? 'Document' : `Page ${highlight.page}`}{' '}
+                <Icon name="right" />
               </Link>
             </aside>
           ))}
         </NoteWorkspace>
-      </div>
-    </div>
+      </main>
+    </>
   )
 }

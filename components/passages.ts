@@ -37,6 +37,9 @@ export function resultUrl(hit: { href: string; collection: string; page: number 
 // The index includes document metadata. Keep storage syntax out of result cards.
 export function resultSnippet(hit: { snippet: string; collection: string }) {
   const snippet = hit.snippet.replace(/^@@[^\n]*\n/, '')
+  if (hit.collection === 'handbook' && snippet.startsWith('---')) {
+    return snippet.match(/^description:\s*(.+)$/m)?.[1] ?? ''
+  }
   if (hit.collection === 'projects') return snippet.replace(/<Cite id="[^"]+"\s*\/>/g, '')
   if (hit.collection === 'references' && /(?:sha256:|^> Provenance:|^markdownPath:)/m.test(snippet)) return ''
   return snippet

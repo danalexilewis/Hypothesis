@@ -2,13 +2,19 @@
 
 import dynamic from 'next/dynamic'
 import type { Target } from '@/src/core/links'
-import Link from 'next/link'
 import type { Note } from '@/src/core/notes'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from './icon'
 
-const VisualEditor = dynamic(() => import('./visual-editor'), { ssr: false })
+const VisualEditor = dynamic(() => import('./visual-editor'), {
+  ssr: false,
+  loading: () => (
+    <p className="editor-loading" role="status">
+      Opening editor…
+    </p>
+  ),
+})
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
 
@@ -27,7 +33,12 @@ export function CreateEntry({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const active = useRef(true)
-  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
   const note = kind === 'note'
   const label = note ? 'Note title' : 'Project title'
   const segment = note ? 'notes' : 'projects'
@@ -73,7 +84,12 @@ export function CreateEntry({
   }
 
   return (
-    <form className={'entry-form' + (note ? ' note-editor' : '')} onSubmit={create} aria-busy={busy}>
+    <form
+      id={note ? 'note-form' : undefined}
+      className={'entry-form' + (note ? ' note-editor' : '')}
+      onSubmit={create}
+      aria-busy={busy}
+    >
       {!note && <h2>New project</h2>}
       <label>
         {label} <span>(required)</span>
@@ -88,17 +104,13 @@ export function CreateEntry({
       </label>
       {note && <VisualEditor targets={targets} initial={current?.body} onChange={onChange!} />}
       {message && <p role="alert">{message}</p>}
-      <div className="row">
+      {note && busy && <p role="status">Saving note…</p>}
+      {!note && (
         <button type="submit" disabled={busy}>
-          <Icon name={note ? 'check' : 'plus'} />
-          {busy ? 'Saving…' : note ? 'Save note' : 'Create project'}
+          <Icon name="plus" />
+          {busy ? 'Saving…' : 'Create project'}
         </button>
-        {note && (
-          <Link className="action" href={current ? '/notes/' + current.id : '/notes'}>
-            Cancel
-          </Link>
-        )}
-      </div>
+      )}
     </form>
   )
 }

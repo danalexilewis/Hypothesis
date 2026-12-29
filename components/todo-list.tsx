@@ -1,9 +1,46 @@
 'use client'
+import { PageBar, ViewSwitch } from './page-bar'
 import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { TaskField } from './mention-field'
 import { Icon } from './icon'
 import type { Target } from '@/src/core/links'
+
+export function TaskPage({
+  composer,
+  open,
+  completed,
+}: {
+  composer: ReactNode
+  open: ReactNode
+  completed: ReactNode
+}) {
+  const [filter, setFilter] = useState('All')
+  return (
+    <>
+      <PageBar
+        actions={
+          filter !== 'Completed' && (
+            <button type="submit" form="task-form" className="bar-primary">
+              <Icon name="plus" />
+              Add to-do
+            </button>
+          )
+        }
+      >
+        <ViewSwitch label="To-do views" options={['All', 'Open', 'Completed']} value={filter} onChange={setFilter} />
+      </PageBar>
+      <main className="wrap narrow todos">
+        <h1>To-dos</h1>
+        <div hidden={filter === 'Completed'}>
+          {composer}
+          {open}
+        </div>
+        {filter !== 'Open' && (completed || (filter === 'Completed' && <p>No completed to-dos.</p>))}
+      </main>
+    </>
+  )
+}
 
 export function TaskControl({
   id,
@@ -67,6 +104,8 @@ export function TaskControl({
     </li>
   ) : (
     <form
+      id="task-form"
+      aria-busy={busy}
       className="entry-form task-entry"
       onSubmit={(e) => {
         e.preventDefault()
@@ -81,10 +120,7 @@ export function TaskControl({
         targets={targets ?? []}
         initial={version ? '' : initial}
       />
-      <button disabled={busy}>
-        <Icon name="plus" />
-        {busy ? 'Saving…' : 'Add to-do'}
-      </button>
+      {busy && <p role="status">Saving to-do…</p>}
       {alert}
     </form>
   )

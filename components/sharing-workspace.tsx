@@ -1,5 +1,7 @@
 'use client'
 
+import { PageBar, ViewSwitch } from './page-bar'
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import styles from './sharing-workspace.module.css'
 import { SharingPeer } from './sharing-peer'
@@ -10,6 +12,8 @@ type Item = { kind: 'paper' | 'note'; id: string; title: string }
 type Share = { id: string; kind: Item['kind']; itemId: string; title: string; magnet: string | null; status: 'preparing' | 'starting' | 'active'; peers: number; uploaded: number }
 
 export function SharingWorkspace({ items }: { items: Item[] }) {
+  const [view, setView] = useState('Receive')
+  const receiving = view === 'Receive'
   const [finding, setFinding] = useState<{ key: string; title: string; url: string } | undefined>()
   useEffect(() => { const params = new URLSearchParams(window.location.search); const url = params.get('magnet'); const key = params.get('discovery'); const title = params.get('title'); if (url && key && title) setFinding({ url, key, title }) }, [])
   const [itemKey, setItemKey] = useState('')
@@ -45,10 +49,18 @@ export function SharingWorkspace({ items }: { items: Item[] }) {
     if (!selected || audience !== 'public' || !confirmed) { setMessage('Choose an item and confirm you want to share it publicly.'); return }
     await action({ action: 'start', kind: selected.kind, id: selected.id, audience: 'public' })
   }
-  return <div className={styles.workspace}>
-    <p className={styles.kicker}>Research exchange</p><h1>Sharing</h1>
-    <p className={styles.intro}>Choose a paper or note, then decide who can receive it. Nothing is shared until you start a transfer.</p>
+  return <>
+    <PageBar actions={<Link href="/handbook/sharing">Sharing guide</Link>}>
+      <ViewSwitch label="Sharing views" options={['Receive', 'Send']} value={view} onChange={setView} />
+    </PageBar>
+    <main className={receiving ? 'wrap narrow' : 'wrap'}>
+    <div className={styles.workspace}>
+    <h1>Sharing</h1>
+    {receiving && shares.length > 0 && <p role="status">{shares.length} active public {shares.length === 1 ? 'share' : 'shares'}. <button type="button" className="action" onClick={() => setView('Send')}>Manage shares</button></p>}
+    <div hidden={!receiving}>
     <TorrentMarkdown key={finding?.key ?? 'manual'} finding={finding} />
+    </div>
+    <div hidden={receiving}>
     <div className={styles.layout}>
       <section className={styles.panel} aria-labelledby="share-title">
         <h2 id="share-title">Share an item</h2><p className={styles.hint}>Share only material you have the right to distribute. Sharing sends the selected Markdown paper or note, without original files or figures. Peers can see your IP address.</p>
@@ -74,6 +86,11 @@ export function SharingWorkspace({ items }: { items: Item[] }) {
         {shares.map((share) => <article className={styles.share} key={share.id}><strong>{share.title || 'Preparing item…'}</strong><p className={styles.notice}>{share.kind === 'paper' ? 'Paper' : 'Note'} · {share.status === 'active' ? 'Active' : share.status === 'starting' ? 'Starting' : 'Preparing'} · {share.peers} connected peers · {share.uploaded.toLocaleString()} bytes uploaded</p>{share.magnet ? <><p className={styles.notice}>Public magnet link</p><code>{share.magnet}</code></> : <p className={styles.notice}>Preparing magnet link…</p>}<div className={styles.actions}><button className={styles.secondary} type="button" disabled={busy} onClick={() => void action({ action: 'stop', id: share.id })}>Stop sharing</button></div></article>)}
       </section>
     </div>
-    <SharingPeer item={selected} sending={audience === 'recipient'} />
-  </div>
+    </div>
+    <div hidden={!receiving && audience !== 'recipient'}>
+      <SharingPeer item={selected} sending={!receiving && audience === 'recipient'} />
+    </div>
+    </div>
+    </main>
+  </>
 }

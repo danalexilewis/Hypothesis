@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { handbookPage } from '@/lib/source'
 import { FirstPaper } from '@/components/first-paper'
 import { hypothesisClient } from '@/src/client'
 import { hypothesisRoot } from '@/src/core/paths'
@@ -12,8 +13,8 @@ import { DiscoveryReview } from '@/components/discovery-review'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Library({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const input = (await searchParams).q
+export default async function Library({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+  const { q: input, view } = await searchParams
   const q = typeof input === 'string' ? input.trim() : ''
   const client = hypothesisClient()
   const { documents } = await loadManifest(hypothesisRoot())
@@ -22,6 +23,11 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const result = q ? await client.search({ query: { q, limit: '20' } }) : null
   const hits = await Promise.all(
     (result?.isOk() ? result.value.hits : []).map(async (hit) => {
+      if (hit.collection === 'handbook') {
+        const slug = hit.href.split('/').at(2)
+        const guide = await handbookPage(slug ? [slug] : []).catch(() => null)
+        if (guide) return { ...hit, title: guide.title, snippet: guide.description }
+      }
       if (hit.collection !== 'references') return hit
       const id = hit.href.slice('/references/'.length)
       const title = documents[id]?.title || hit.title
@@ -32,11 +38,9 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       return { ...hit, title, ...match }
     }),
   )
-  return (
-    <main className="wrap">
-      {!q && discoveries ? <DiscoveryReview initial={discoveries.items} latest={discoveries.latest} /> : null}
-      {!q && !discoveries ? <p role="alert">Findings could not be loaded. Search your library below.</p> : null}
-      <h1>{q ? 'Search results' : 'Search your library'}</h1>
+  const search = (
+    <>
+      <h1>{q ? 'Search results' : 'Library'}</h1>
       <form className="find" role="search" key={q}>
         <Icon name="search" size={23} />
         <input
@@ -51,28 +55,39 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           <Link href="/" aria-label="Clear search">
             <Icon name="close" />
           </Link>
-        ) : (
-          <kbd>Ctrl / ⌘ K</kbd>
-        )}
+        ) : null}
         <button aria-label="Search" className={!q && !papers.length ? 'secondary' : undefined}>
           <span>Search</span>
           <Icon name="right" />
         </button>
       </form>
-      {result?.isErr() ? (
-        <p role="alert" className="banner">
-          {result.error.message}
-        </p>
-      ) : q ? (
-        <>
-          {result?.isOk() && !result.value.index.ok && <p role="status" className="banner">Search results may be incomplete while the index needs attention. {result.value.index.detail}</p>}
-          <Results key={q} hits={hits} query={q} />
-        </>
-      ) : papers.length ? (
-        <Papers papers={papers} />
-      ) : (
-        <FirstPaper />
-      )}
-    </main>
+    </>
+  )
+  if (q)
+    return (
+      <Results key={q} hits={hits} query={q} failed={result?.isErr()}>
+        {search}
+        {result?.isErr() && (
+          <p role="alert" className="banner">
+            {result.error.message}
+          </p>
+        )}
+        {result?.isOk() && !result.value.index.ok && (
+          <p role="status" className="banner">
+            Search results may be incomplete while the index needs attention. {result.value.index.detail}
+          </p>
+        )}
+      </Results>
+    )
+  return (
+    <DiscoveryReview
+      initial={discoveries?.items ?? []}
+      latest={discoveries?.latest ?? null}
+      unavailable={!discoveries}
+      findings={view === 'findings'}
+    >
+      {search}
+      {papers.length ? <Papers papers={papers} /> : <FirstPaper />}
+    </DiscoveryReview>
   )
 }

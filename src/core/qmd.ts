@@ -97,8 +97,9 @@ export async function qmdUpdate(root: string): Promise<void> {
   await runQmd(['--index', 'hypothesis', 'update'], { timeout: 180_000 })
 }
 
-export async function qmdSearch(query: string, limit: number): Promise<QmdHit[]> {
-  const result = await runQmd(['--index', 'hypothesis', 'search', query, '--json', '-n', String(limit)], {
+export async function qmdSearch(query: string, limit: number, collection?: 'references'): Promise<QmdHit[]> {
+  const result = await runQmd(['--index', 'hypothesis', 'search', query, '--json', '-n', String(limit),
+    ...(collection ? ['-c', collection] : [])], {
     timeout: 60_000,
     maxBuffer: 8 * 1024 * 1024,
   })

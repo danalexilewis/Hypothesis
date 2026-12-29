@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { passageSchema } from './core/notes'
+import { citationsSchema } from './core/citation-types'
 import type { ContractDef } from '@eddy-works/never-rest/contract'
 
 const finding = z.object({
@@ -263,6 +264,7 @@ export const contract = {
       body: z.string(),
       addTo: z.object({ id: z.string(), revision: z.string() }).optional(),
       highlight: passageSchema.optional(),
+      citations: citationsSchema.optional(),
       edit: z.object({ id: z.string(), revision: z.string() }).optional(),
     }),
     output: z.object({ id: z.string(), title: z.string() }),

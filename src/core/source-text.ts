@@ -11,3 +11,11 @@ export function unpagedSourceText(body: string, method: string): string {
   if (method !== 'shared-text') return source
   return source.startsWith(SHARED_SOURCE_LEAD) ? source.slice(SHARED_SOURCE_LEAD.length) : source
 }
+
+export function studyPages(body: string, method = '') {
+  if (isUnpagedSource(method)) return [{ number: 1, text: unpagedSourceText(body, method) }]
+  return body.split(/\n(?=## Page \d+(?:\n|$))/).flatMap((section) => {
+    const match = /^## Page (\d+)(?:\n|$)/.exec(section)
+    return match ? [{ number: Number(match[1]), text: section.slice(match[0].length).trim() }] : []
+  })
+}

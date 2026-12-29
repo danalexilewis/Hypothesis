@@ -1,12 +1,5 @@
-import { isUnpagedSource, unpagedSourceText } from '../src/core/source-text'
-
-export function studyPages(body: string, method = '') {
-  if (isUnpagedSource(method)) return [{ number: 1, text: unpagedSourceText(body, method) }]
-  return body.split(/\n(?=## Page \d+(?:\n|$))/).flatMap((section) => {
-    const match = /^## Page (\d+)(?:\n|$)/.exec(section)
-    return match ? [{ number: Number(match[1]), text: section.slice(match[0].length).trim() }] : []
-  })
-}
+import { isUnpagedSource, studyPages } from '../src/core/source-text'
+export { studyPages }
 
 // qmd sometimes returns a frontmatter match or the paper title as its snippet.
 // Prefer a verbatim passage from the body and keep its page with the result.

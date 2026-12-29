@@ -58,6 +58,7 @@ content/todos/<id>.md               local Markdown checkbox and links
 content/projects/<slug>/project.mdx
 content/projects/<slug>/quotes.json
 library/manifest.json               id → source path, sha256, method, version
+library/highlights.json             private highlights and annotations, outside QMD
 library/failures.json               scans and extractor failures
 library/receipts.json               every import decision
 library/index-status.json           last qmd update and content fingerprint
@@ -99,13 +100,19 @@ Home-page search and Cmd-K both call `GET /api/search`, which shells out to `qmd
 
 A legacy project is a folder with `project.mdx` and `quotes.json`. Project creation and editing have been retired, but the files and read-only legacy views remain available. Their appendix is derived from the saved hits and quotes.
 
-Tiptap edits a Markdown page under `content/notes`. Frontmatter stores timestamps, word count and linked items. The details panel reads linked tasks separately so completion stays current. Each saved passage records the source ID, title, source hash, position and verbatim text; PDFs also use a page number. Adding a passage checks its exact position in the source text. The reader checks the position and source hash again before marking the words. Editing a note checks its file revision and keeps the quotes. Creating or updating a note or study triggers indexing.
+Tiptap edits a Markdown page under `content/notes`. Front matter stores timestamps, word count, linked items, notebook quotes and optional citations. The details panel reads linked tasks separately so completion stays current. Editing a note checks its file revision and keeps its quotes. Creating or updating a note or study triggers indexing.
+
+The reader combines private highlights with verified notebook quotes by source ID, source digest, page, UTF-16 offset and exact text. Every note keeps its original quote order. Markdown, plain text and Word imports use a single text range starting after the library wrapper. Original line endings and the author's front matter count toward positions. The reader shows sections and paragraphs for these sources and page numbers for PDFs. Private writes run under the library mutation lock and never trigger indexing.
+
+**Cite** uses QMD keyword search on references and checks the original source text for matches. Saved highlights and title matches remain available when the index is offline. A passage citation saves or reuses a private highlight. A whole work citation needs none. Markdown links use stable `#hyp-cite-` destinations. The versioned `hypothesisCitations` field stores the draft style, works and destinations. The renderer and note writer derive labels and one reference per source in order of first use.
+
+**Save Markdown copy** builds a separate file with `hypothesisDraft: 1`, the title, active citation records, visible prose and references. A passage records its position, length and a SHA-256 digest of its words. The copy omits private annotations, notebook targets, local paths and saved quote collections. Approval uses the existing text import gate. The review view checks the source digest and exact passage locally and keeps the reference readable on failure. It never substitutes a title match or starts a transfer.
 
 The @ picker searches titles, quoted passages and DOI citations locally. It saves regular Markdown links. A to-do is a Markdown checkbox under `content/todos`. The app reads open tasks back from disk to show them beside the linked notes and papers. To-dos are outside the qmd collections and the MCP contract.
 
 ## Graph
 
-`buildGraph` writes `library/graph.json`. Study nodes come from the manifest. Edges come from frontmatter links: a DOI becomes a citation node, anything else points at the recorded target, and `origin` is `extracted` or `manual`. A note links to the papers it quotes and the items it mentions. Legacy projects are excluded from the active graph.
+`buildGraph` writes `library/graph.json`. Study nodes come from the manifest. A DOI becomes a citation node. Other source links point at the recorded target. A note links to the papers it quotes or cites and the items it mentions. Legacy projects are excluded from the active graph.
 
 ## Discovery and scheduled search
 

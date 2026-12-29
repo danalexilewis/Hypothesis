@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { Providers } from '@/components/providers'
 import { Shell } from '@/components/shell'
 import './globals.css'
+import './reading.css'
+import './evidence.css'
 
 export const metadata = {
   title: 'Hypothesis',

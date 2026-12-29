@@ -7,6 +7,7 @@ import { parseFrontmatter } from './core/frontmatter'
 import { reindex } from './core/library'
 import { projectsDir } from './core/paths'
 import { saveNote } from './core/notes'
+import { withLibraryMutation } from './core/library-mutation'
 import { appendix } from './core/projects'
 import { qmdService } from './services/qmd.service'
 import {
@@ -106,8 +107,9 @@ export function createHandlers(root: string): HypothesisHandlers {
     },
     createNote: async ({ body }) => {
       try {
-        const saved = await saveNote(root, body)
-        await reindex(root, 'import')
+        const saved = await withLibraryMutation(root, () => saveNote(root, body))
+        // The note is durable even when indexing is temporarily unavailable.
+        await reindex(root, 'import').catch(() => null)
         return ok(saved)
       } catch (error) {
         return err(railError('conflict', error instanceof Error ? error.message : 'Could not save this note.'))

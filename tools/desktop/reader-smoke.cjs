@@ -113,6 +113,8 @@ for name in ['paper','scan','refusal']:
     await page.locator('.source-note a[href*="/references/"]').click()
     assert.equal(await page.locator('#page-2 .annotation').innerText(), exact)
     await page.locator('.annotation').click()
+    await page.getByLabel('Private annotation (optional)').waitFor()
+    await page.getByRole('link', { name: 'Curve comparisons · Quote 1' }).click()
     await look('Edit note').click()
     const field = page.getByLabel('Note', { exact: true })
     await field.locator('strong').waitFor()

@@ -68,10 +68,10 @@ export async function readJson<T>(file: string, fallback: T): Promise<T> {
   }
 }
 
-export async function writeJson(file: string, value: unknown): Promise<void> {
+export async function writeJson(file: string, value: unknown, mode?: number): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
-  await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`)
+  await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, { mode })
   await rename(tmp, file)
 }
 

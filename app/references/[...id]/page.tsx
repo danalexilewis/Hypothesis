@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { StudyView } from '@/components/study-view'
 import { hypothesisClient } from '@/src/client'
 import { parseFrontmatter } from '@/src/core/frontmatter'
+import { matchesSourceText } from '@/src/core/source-integrity'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,6 +74,7 @@ export default async function ReferencePage({
       quote={quote}
       notes={notes}
       sourceSha256={reference.value.sha256}
+      sourceChanged={!!parsed && !matchesSourceText(parsed, method, reference.value.sha256)}
       noteId={query.note}
       quoteIndex={Number(query.quoteIndex)}
       projects={projects.isOk() ? projects.value.projects : []}
@@ -83,7 +85,7 @@ export default async function ReferencePage({
       query={typeof query.q === 'string' ? query.q : undefined}
       project={quote ? query.project : undefined}
     >
-      <Connections href={'/references/' + referenceId} />
+      <Connections href={'/references/' + referenceId} sourceSha256={reference.value.sha256} />
     </StudyView>
   )
 }

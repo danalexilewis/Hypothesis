@@ -9,6 +9,8 @@ import { Placeholder } from '@tiptap/extension-placeholder'
 import { useRef, useState } from 'react'
 import type { Target } from '@/src/core/links'
 import { useMentions } from './mention-field'
+import type { Citations } from '@/src/core/citation-types'
+import { deleteCitation, useDraftEvidence } from './draft-evidence'
 
 const extensions = [
   StarterKit.configure({ link: { openOnClick: false, autolink: false }, underline: false, trailingNode: false }),
@@ -27,10 +29,14 @@ function beforeCursor(editor: Editor) {
 export default function VisualEditor({
   targets,
   initial = '',
+  initialCitations,
+  onCited,
   onChange,
 }: {
   targets: Target[]
   initial?: string
+  initialCitations?: Citations
+  onCited?: (sources: string[]) => void
   onChange: (value: string) => void
 }) {
   const [body, setBody] = useState(initial)
@@ -60,6 +66,7 @@ export default function VisualEditor({
       updateMenu(editor)
     },
   })
+  const evidence = useDraftEvidence(editor, body, initialCitations, onCited)
   const menu = useMentions(targets, (item) => {
     if (!editor) return
     const prefix = beforeCursor(editor)
@@ -85,7 +92,7 @@ export default function VisualEditor({
       setMenuTop(above ? rect.top - top - 248 : rect.bottom - top + 6)
     }
   }
-  handleKey.current = menu.key
+  handleKey.current = event => menu.key(event) || (!!editor && deleteCitation(editor, event))
   if (!editor) return <p className="editor-loading" role="status">Opening editor…</p>
   function button(label: string, text: string, active: boolean, run: () => void) {
     return (
@@ -146,8 +153,9 @@ export default function VisualEditor({
               .insertContent(prefix && !/\s$/.test(prefix) ? ' @' : '@')
               .run()
           })}
+          {evidence.toolbar}
         </div>
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} onClickCapture={evidence.inspect} />
         {menu.list && (
           <div className="editor-suggestions" style={{ top: menuTop }}>
             {menu.list}
@@ -155,8 +163,9 @@ export default function VisualEditor({
         )}
       </div>
       <small>
-        Type <strong>@</strong> to link a paper, note or citation.
+        Select a claim and choose <strong>Cite</strong> to find evidence. Type <strong>@</strong> to link a paper or note.
       </small>
+      {evidence.footer}
     </div>
   )
 }

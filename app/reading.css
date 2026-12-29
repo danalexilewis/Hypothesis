@@ -1,0 +1,136 @@
+/* A passage and its margin share the same row. The index can occupy the
+   margin without changing the measure of the text or the reader's place. */
+.study-reader {
+  --columns: minmax(0, 1.88fr) minmax(242px, 1fr);
+  --gap: clamp(24px, 4vw, 56px);
+  border: 0;
+  padding: 0;
+  margin: 20px 0 40px;
+}
+.study-reader [hidden] { display: none; }
+.reading-layout, .source-row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: var(--gap);
+  align-items: start;
+}
+.reading-layout .reading { grid-area: 1/1/2/-1; min-width: 0; }
+.reading-layout > aside { grid-area: 1/2; min-width: 0; }
+.reading-layout .page-block { scroll-margin-top: 144px; }
+.reader-hint, .passage-margin {
+  font: 14px/1.5 var(--ui);
+  color: var(--quiet);
+  border-left: 2px solid var(--rule);
+  padding-left: 16px;
+}
+.reader-hint kbd { font: 600 13px var(--ui); white-space: nowrap; }
+.reading-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: var(--reader-top, 72px);
+  scroll-margin-top: var(--reader-top, 72px);
+  z-index: 3;
+  background: var(--paper);
+  border-block: 1px solid var(--rule);
+  padding-block: 6px;
+  margin-bottom: 24px;
+}
+.wrap .reading-tools button, .wrap .passage-margin button, .wrap .highlight-entry .excerpt {
+  color: var(--teal);
+  background: transparent;
+  padding: 8px 12px;
+  text-align: left;
+}
+.wrap .reading-tools button:is([aria-pressed=true], [aria-expanded=true]) {
+  background: var(--wash);
+  box-shadow: inset 0 -2px var(--teal);
+}
+.reading-tools .meta { margin-left: auto; }
+.reading-tools .meta:empty { display: none; }
+.reading-tools button span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.reading-layout .source-row > :is(p, h3, pre) { white-space: pre-wrap; scroll-margin-block: 160px; }
+.reading-layout .source-row > pre { white-space: pre; }
+.reading-layout .page-block img { width: 64%; }
+.reading-layout .annotation {
+  background: var(--gold);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 40%, var(--gold));
+  color: var(--ink);
+  cursor: pointer;
+  box-decoration-break: clone;
+  border-radius: 2px;
+  scroll-margin-block: 156px;
+}
+.reading-layout .annotation[data-selected=true] {
+  background: var(--gold);
+  box-shadow: 0 2px var(--teal);
+}
+.passage-margin { margin-top: 18px; user-select: none; border-color: var(--teal); }
+.passage-margin > div + div { margin-top: 16px; }
+.wrap .passage-margin button { display: block; width: 100%; color: var(--ink); padding: 0; font-weight: 450; white-space: pre-wrap; line-height: 1.5; }
+.wrap .quote-link { display: flex; align-items: center; gap: 8px; font: 550 14px/1.4 var(--ui); padding-block: 10px; }
+.wrap .reading-layout > .saver, .highlight-panel {
+  position: sticky;
+  top: 152px;
+  max-height: calc(100dvh - 176px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.highlight-panel { padding: 0 6px 12px 18px; border-left: 1px solid var(--rule); }
+.highlights-only { max-width: 72ch; margin: 0 auto; }
+.highlight-list { font: 15px/1.5 var(--ui); }
+.highlight-entry { padding: 12px 0; }
+.highlight-entry + .highlight-entry { border-top: 1px solid var(--rule); }
+.wrap .highlight-entry .excerpt {
+  width: 100%;
+  padding: 8px;
+  display: block;
+  font: 18px/1.45 var(--book);
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.wrap .highlight-entry .excerpt small { margin-bottom: 6px; font-size: 13px; color: var(--teal); }
+.wrap .highlight-entry .excerpt[aria-current=true] { box-shadow: inset 3px 0 var(--teal); background: var(--wash); }
+.highlight-entry p { padding: 4px 8px; white-space: pre-wrap; color: var(--quiet); }
+.passage-menu {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: 0 4px 18px #10251e30;
+  padding: 3px;
+  border-radius: 9px;
+}
+.wrap .passage-menu button { background: transparent; color: inherit; padding: 0 12px; }
+.passage-menu kbd { font: 12px var(--ui); opacity: .9; }
+.wrap .passage-menu button:focus-visible { outline: 2px solid var(--paper); outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) {
+  .wrap .reading-tools button:hover, .wrap .highlight-entry .excerpt:hover { background: var(--wash); }
+  .wrap .passage-menu button:hover { background: color-mix(in srgb, var(--paper) 15%, var(--ink)); }
+  .wrap .passage-margin button:hover, .reading-layout .annotation:hover { text-decoration: underline; }
+}
+@media (max-width: 800px) {
+  .reading-layout, .source-row { display: block; }
+  .reading-layout.panel-open .reading { display: none; }
+  .reading-layout > .highlight-panel, .reader-hint { position: static; max-height: none; margin: 0; padding-left: 12px; }
+  .reading-layout .page-block img { width: 100%; }
+  .reading-layout .passage-margin { margin: 8px 0 8px 16px; }
+  .wrap .reading-layout > .saver.selecting {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    background: var(--surface);
+    max-height: 50dvh;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px #10251e24;
+  }
+  .wrap .reading-tools button { padding-inline: 8px; }
+}
+@media (max-width: 480px) {
+  .reading-tools .meta { font-size: 12px; }
+}

@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { DocsPage, DocsTitle, DocsDescription } from 'fumadocs-ui/layouts/docs/page'
 import { notebook, targets } from '@/lib/notebook'
 import { NoteWorkspace } from '@/components/note-workspace'
 import { Icon } from '@/components/icon'
@@ -12,10 +11,10 @@ export default async function NotebookIndex({ searchParams }: { searchParams: Pr
   const query = await searchParams
   const create = query.new === '1'
   return (
-    <DocsPage full footer={{ enabled: false }} breadcrumb={{ enabled: false }}>
+    <div>
       <div className={'wrap notebook-content' + (create ? ' has-details' : '')}>
         <div className="between">
-          <DocsTitle>{create ? 'New note' : 'Notebook'}</DocsTitle>
+          <h1>{create ? 'New note' : 'Notebook'}</h1>
           {!create && (
             <Link className="primary" href="/notes?new=1">
               <Icon name="plus" /> New note
@@ -26,10 +25,9 @@ export default async function NotebookIndex({ searchParams }: { searchParams: Pr
           <NoteWorkspace key="new" edit targets={await targets()} />
         ) : (
           <>
-            <DocsDescription>
-              Each note is a page in your personal handbook. Search your pages and saved quotes, or type @ while writing
-              to link them.
-            </DocsDescription>
+            <p className="page-description">
+              Your Notebook holds personal notes and saved quotes. Type @ while writing to link them. Help contains the bundled guides.
+            </p>
             {!notes.length && (
               <section className="margin-note notebook-empty">
                 <h2>Start your first page</h2>
@@ -57,6 +55,6 @@ export default async function NotebookIndex({ searchParams }: { searchParams: Pr
           </>
         )}
       </div>
-    </DocsPage>
+    </div>
   )
 }

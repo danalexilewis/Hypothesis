@@ -1,4 +1,4 @@
-export function minimalPdf(lines: string[]): Buffer {
+export function minimalPdf(lines: string[], title?: string): Buffer {
   const commands = lines
     .map((line, index) => {
       const y = 720 - index * 28
@@ -15,6 +15,7 @@ export function minimalPdf(lines: string[]): Buffer {
     Buffer.concat([Buffer.from(`<< /Length ${stream.length} >>\nstream\n`), stream, Buffer.from('\nendstream')]),
     Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
   ]
+  if (title) objects.push(Buffer.from(`<< /Title (${escapePdf(title)}) >>`))
   const out: Buffer[] = [Buffer.from('%PDF-1.4\n')]
   const offsets: number[] = [0]
   objects.forEach((object, index) => {
@@ -25,7 +26,7 @@ export function minimalPdf(lines: string[]): Buffer {
   const xref = body.length
   const rows = [`xref\n0 ${objects.length + 1}\n`, '0000000000 65535 f \n']
   for (const offset of offsets.slice(1)) rows.push(`${String(offset).padStart(10, '0')} 00000 n \n`)
-  rows.push(`trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+  rows.push(`trailer << /Size ${objects.length + 1} /Root 1 0 R${title ? ` /Info ${objects.length} 0 R` : ''} >>\nstartxref\n${xref}\n%%EOF\n`)
   return Buffer.concat([body, Buffer.from(rows.join(''))])
 }
 

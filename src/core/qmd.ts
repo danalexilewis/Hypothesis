@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { handbookDir, hypothesisRoot, notesDir, projectsDir, referencesDir } from './paths'
+import { handbookDir, hypothesisRoot, notesDir, referencesDir } from './paths'
 import type { IndexStatus } from './types'
 
 const exec = promisify(execFile)
@@ -10,6 +11,8 @@ const exec = promisify(execFile)
 function qmdBin(): string {
   const local = path.join(hypothesisRoot(), 'node_modules', '.bin', 'qmd')
   if (existsSync(local)) return local
+  const source = path.join(process.cwd(), 'node_modules', '.bin', 'qmd')
+  if (existsSync(source)) return source
   const home = process.env.HOME
   if (home) {
     const user = path.join(home, '.local', 'bin', 'qmd')
@@ -18,11 +21,17 @@ function qmdBin(): string {
   return 'qmd'
 }
 
+export function resolveQmd(): { command: string; args: string[] } {
+  const isolated = path.join(process.cwd(), 'tools', '.qmd', 'node_modules', '@tobilu', 'qmd', 'dist', 'cli', 'qmd.js')
+  const entry = process.env.HYPOTHESIS_QMD_CLI ?? (existsSync(isolated) ? isolated : undefined)
+  return entry ? { command: process.execPath, args: [entry] } : { command: qmdBin(), args: [] }
+}
+
 // An exported app ships the qmd JavaScript entry point and the Node runtime.
 // Pass arguments directly so Windows never needs a shell or an npm shim.
 function runQmd(args: string[], options: { timeout: number; maxBuffer?: number }) {
-  const entry = process.env.HYPOTHESIS_QMD_CLI
-  return exec(entry ? process.execPath : qmdBin(), entry ? [entry, ...args] : args, { ...options, windowsHide: true })
+  const resolved = resolveQmd()
+  return exec(resolved.command, [...resolved.args, ...args], { ...options, windowsHide: true })
 }
 
 export interface QmdHit {
@@ -46,23 +55,38 @@ export async function qmdAvailable(): Promise<boolean> {
 
 const COLLECTION_MASK = '**/*.{md,mdx}'
 
-export async function ensureCollections(root: string): Promise<void> {
+type QmdRunner = (args: string[], options: { timeout: number; maxBuffer?: number }) => Promise<{ stdout: string }>
+
+export async function ensureCollections(root: string, run: QmdRunner = runQmd): Promise<void> {
   const collections: [string, string][] = [
     [referencesDir(root), 'references'],
     [handbookDir(root), 'handbook'],
     [notesDir(root), 'notes'],
-    [projectsDir(root), 'projects'],
   ]
-  const listed = await runQmd(['--index', 'hypothesis', 'collection', 'list'], { timeout: 30_000 })
+  const listed = await run(['--index', 'hypothesis', 'collection', 'list'], { timeout: 30_000 })
     .then((result) => result.stdout)
     .catch(() => '')
-  for (const [directory, name] of collections) {
-    const section = listed.split(/\n(?=\S)/).find((block) => block.startsWith(`${name} `)) ?? ''
-    if (section.includes(COLLECTION_MASK)) continue
+  // Retire only the collection configuration, never the underlying files.
+  if (listed.split(/\n(?=\S)/).some((block) => block.startsWith('projects '))) {
+    await run(['--index', 'hypothesis', 'collection', 'remove', 'projects'], { timeout: 30_000 })
+  }
+  const sections = listed.split(/\n(?=\S)/)
+  const canonical = (value: string) => realpath(value).catch(() => path.resolve(value))
+  const existing = await Promise.all(collections.map(async ([directory, name]) => {
+    const section = sections.find((block) => block.startsWith(`${name} `)) ?? ''
+    if (!section.includes(COLLECTION_MASK)) return { section, matches: false }
+    const shown = await run(['--index', 'hypothesis', 'collection', 'show', name], { timeout: 30_000 }).then(result => result.stdout).catch(() => '')
+    const configured = /^\s*Path:\s*(.+?)\s*$/m.exec(shown)?.[1]
+    return { section, matches: !!configured && await canonical(configured) === await canonical(directory) }
+  }))
+  for (let index = 0; index < collections.length; index++) {
+    const [directory, name] = collections[index]
+    const { section, matches } = existing[index]
+    if (matches) continue
     if (section) {
-      await runQmd(['--index', 'hypothesis', 'collection', 'remove', name], { timeout: 30_000 }).catch(() => undefined)
+      await run(['--index', 'hypothesis', 'collection', 'remove', name], { timeout: 30_000 })
     }
-    await runQmd(['--index', 'hypothesis', 'collection', 'add', directory, '--name', name, '--mask', COLLECTION_MASK], {
+    await run(['--index', 'hypothesis', 'collection', 'add', directory, '--name', name, '--mask', COLLECTION_MASK], {
       timeout: 60_000,
     })
   }
@@ -104,7 +128,7 @@ export function parseQmdJson(stdout: string): QmdHit[] {
       file,
       page: pageMatch ? Number(pageMatch[1]) : null,
     }
-  })
+  }).filter((hit) => hit.collection !== 'projects')
 }
 
 function cleanPath(file: string): string {

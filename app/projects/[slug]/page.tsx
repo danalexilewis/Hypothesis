@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Icon } from '@/components/icon'
-import { ProjectEditor } from '@/components/project-editor'
 import { hypothesisClient } from '@/src/client'
 
 export const dynamic = 'force-dynamic'
@@ -19,13 +18,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         Projects
       </Link>
       <h1>{value.title}</h1>
-      <ProjectEditor
-        key={value.slug}
-        slug={value.slug}
-        body={value.body}
-        quotes={value.quotes}
-        titles={Object.fromEntries(value.appendix.map((e) => [e.referenceId, e.title]))}
-      />
+      <p>Legacy project (read-only). The original Markdown and citation files remain on disk.</p>
+      <pre style={{ whiteSpace: 'pre-wrap' }}>{value.body}</pre>
       <h2>References</h2>
       {value.appendix.length === 0 ? <p>Nothing saved into this project yet.</p> : null}
       {value.appendix.map((entry) => (

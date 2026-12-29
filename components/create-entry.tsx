@@ -5,7 +5,7 @@ import type { Target } from '@/src/core/links'
 import Link from 'next/link'
 import type { Note } from '@/src/core/notes'
 import { useRouter } from 'next/navigation'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from './icon'
 
 const VisualEditor = dynamic(() => import('./visual-editor'), { ssr: false })
@@ -26,6 +26,8 @@ export function CreateEntry({
   const router = useRouter()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const active = useRef(true)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const note = kind === 'note'
   const label = note ? 'Note title' : 'Project title'
   const segment = note ? 'notes' : 'projects'
@@ -35,7 +37,10 @@ export function CreateEntry({
     if (busy) return
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
-    if (note && !form.has('body')) return
+    if (note && !form.has('body')) {
+      setMessage('The editor is still opening. Please wait and try again. If it does not open, reload this page.')
+      return
+    }
     const body = String(form.get('body') ?? '')
     const edit = current ? { id: current.id, revision: current.revision } : undefined
     if (!title || (note && !current?.highlights.length && !body.trim())) {
@@ -44,6 +49,7 @@ export function CreateEntry({
     }
     setMessage('')
     setBusy(true)
+    const startingLocation = window.location.href
     try {
       const response = await fetch(base + '/api/' + segment, {
         method: 'POST',
@@ -57,8 +63,9 @@ export function CreateEntry({
         setBusy(false)
         return
       }
-      router.push('/' + segment + '/' + id)
-      router.refresh()
+      // A user can leave while a save is in flight. Do not pull them back to
+      // the note after a newer navigation has completed.
+      if (active.current && window.location.href === startingLocation) router.push('/' + segment + '/' + id)
     } catch {
       setMessage('Could not reach your library. Check your connection and try again.')
       setBusy(false)

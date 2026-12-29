@@ -1,10 +1,7 @@
 ---
-title: How a project cites
-description: A project holds saved hits, exact quotes, and one document.
+title: Legacy projects
 ---
 
-Each piece of work is a folder under `content/projects`. Find drafts under **Menu → Project drafts**. To add a quote, select words on a study page, expand **Use in a project draft** and choose **Save quote**.
+Projects are retired. Existing project files are left untouched and can be viewed read-only at `/projects`. Create notes in the Notebook and save new quotes there.
 
-A quote is the exact characters on that page, plus a few words of context, the page number, and the hashes of the PDF and the markdown. If those characters are not in the page, the quote is not saved and the highlight is not guessed.
-
-The document cites with `<Cite id="q_..." />`. The appendix is built from the saved hits and quotes. Opening a citation lands on that study, on that page, with the quote marked.
+To recover or export a project, copy its folder from `content/projects/<project-slug>/` in your library root. `project.mdx` contains the draft; `quotes.json` contains saved passages and consulted references. Keep both files together. The local read-only MCP `projects` and `project` tools remain available for existing consumers; project creation, draft editing, and project quote writes are no longer supported. Project entries are excluded from graph and search results. The QMD projects collection is removed on the next index update; its source files are not deleted.

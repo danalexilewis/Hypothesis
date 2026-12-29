@@ -1,5 +1,5 @@
-// Run after npm run build. As in walkthrough.cjs, provide Playwright through NODE_PATH.
-// Requires Poppler, qmd and the layout venv. All inputs and indexes are disposable.
+// Run after npm run build. Requires Playwright Chromium, Poppler, QMD and the layout venv.
+// All inputs and indexes are disposable.
 const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
@@ -16,7 +16,6 @@ async function run() {
     'Papers',
     'library',
     'content/notes',
-    'content/projects',
     'content/references',
     'content/handbook',
   ])
@@ -61,37 +60,49 @@ for name in ['paper','scan','refusal']:
   await once(server, 'listening')
   let browser
   try {
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN })
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || chromium.executablePath() })
     const page = await browser.newPage()
     page.setDefaultTimeout(8500)
     page.on('pageerror', (error) => console.error(error.message))
     const look = (text) => page.getByText(text, { exact: true })
     await page.goto('http://127.0.0.1:' + server.address().port + '/hypothesis')
-    await page.locator('.mast .secondary').click()
-    await look('Import Papers folder').click()
-    await look('File refused').waitFor({ timeout: 60000 })
-    await look('Scan held for review').waitFor()
-    await look('View library').click()
+    await page.getByRole('button', { name: 'Dismiss guide' }).click()
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Sources' }).click()
+    await page.getByRole('heading', { name: 'Start with a paper' }).waitFor()
+    await page.getByRole('link', { name: 'Import sources' }).first().click()
+    await page.getByRole('button', { name: /The thyroid set point in a two-curve model/ }).click({ timeout: 60000 })
+    await page.getByRole('heading', { name: 'Preview paper' }).waitFor()
+    await page.getByRole('button', { name: 'Add to library', exact: true }).click()
+    await page.getByText('Paper added to your library.', { exact: false }).waitFor({ timeout: 120000 })
+    await page.getByText('2 files could not be previewed.', { exact: false }).waitFor()
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'library/manifest.json'), 'utf8'))
+    const documents = Object.values(manifest.documents)
+    assert.equal(documents.length, 1)
+    assert.match(path.basename(documents[0].pdfPath), /^[a-f0-9]{64}\.pdf$/)
+    const refusedBytes = fs.readFileSync(path.join(inbox, 'refusal.pdf'))
+    for (const directory of ['library', 'content']) {
+      for (const entry of fs.readdirSync(path.join(root, directory), { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue
+        const file = path.join(entry.parentPath, entry.name)
+        assert.notDeepEqual(fs.readFileSync(file), refusedBytes, 'refused PDF was copied to ' + file)
+        assert(!fs.readFileSync(file).includes('Clinic letter'), 'refused text was saved to ' + file)
+      }
+    }
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Library', exact: true }).click()
     await page.locator('.paper-row').waitFor()
     assert.equal(await page.locator('.paper-row').count(), 1)
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Sources' }).click()
+    const source = page.locator('.notebook-group a').first()
+    await source.waitFor()
+    const sourceResults = await page.request.get('http://127.0.0.1:' + server.address().port + '/hypothesis/api/reference-search?query=thyroid')
+    assert((await sourceResults.json()).some(hit => hit.content.includes('thyroid')))
+    await source.click()
+    await page.locator('main.study').waitFor()
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Library', exact: true }).click()
     await page.fill('[name=q]', 'set point')
     await page.locator('.find button').click()
     await look('Read page 2').click()
     await look(exact).click({ clickCount: 3 })
-    await look('Use in a project draft').click()
-    await page.getByLabel('Project name (required)').fill('Thyroid feedback review')
-    await look('Save quote').click()
-    await look('Open project').click()
-    await page.locator('textarea').fill('How do the authors locate the set point?')
-    await look('Insert quote and citation').click()
-    await look('Save draft').click()
-    await page.locator('.citation').waitFor()
-    await page.reload()
-    assert((await page.locator('.cited').innerText()).includes(exact))
-    await page.locator('.citation').click()
-    assert.equal(await page.locator('#page-2 mark').innerText(), exact)
-    assert.equal(await page.locator('#page-1 mark').count(), 0)
-    await page.locator('#page-2 mark').click({ clickCount: 3 })
     await page.getByLabel('Note title (optional)').fill('Curve comparisons')
     await page.getByLabel('Your thoughts (optional)').fill('## Follow-up\n\nCompare the **methods**.')
     await look('Save to notebook').click()
@@ -134,7 +145,7 @@ for name in ['paper','scan','refusal']:
     await page.locator('.connections .task').waitFor()
     await page.locator('.connections input').click()
     await page.locator('.connections .task').waitFor({ state: 'hidden' })
-    await page.locator('.mast').getByText('To-dos').click()
+    await page.getByRole('link', { name: 'To-dos', exact: true }).first().click()
     await page.waitForURL('**/hypothesis/todos')
     await page.reload()
     await page.locator('.completed .task').waitFor()
@@ -148,7 +159,7 @@ for name in ['paper','scan','refusal']:
     )
     assert((await results.json()).some((hit) => hit.content.includes('Curve comparisons')))
     console.log('PASS notebook, highlight, Markdown, fuzzy mentions, citation tasks, backlinks and notebook search')
-    console.log('PASS import, search, save, insert, reload and verify the exact passage')
+    console.log('PASS source browsing, import, search, exact quote, note and return to source')
   } finally {
     await browser?.close()
     server.close()

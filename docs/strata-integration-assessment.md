@@ -1,0 +1,21 @@
+# Strata integration assessment
+
+Assessment date: 2026-12-28. Inspected local Strata 0.59.0, commit `9826960dc48719596804b38d780e0548c6acfd77`, and the Hypothesis source architecture. T0 remains blocked; this is not a conformance report.
+
+Hypothesis is a Next application with route and server entry points under `app/`, local services under `src/`, and an Electron host under `tools/desktop/`. The desktop development and packaging scripts use that host and the Next backend. Strata is intended as a development tool, not a shipped dependency.
+
+## Current gaps
+
+- Strata's `desktop/app-entry.ts` requires a root `App.tsx` or `Todo.tsx`; its indexer treats that function as the application entry and expects its own page and layer conventions. The Next route tree is not recognized as that entry. A wrapper or descriptor alone would not make the Next application inspectable.
+- Strata's Electron runtime (`desktop/electron-run.ts`) bundles `electron/main.mts` and `electron/preload.mts`, generates its own renderer HTML, and starts it with Strata's Electron. Hypothesis uses `tools/desktop/main.cjs` and `preload.cjs`, and its actual renderer depends on the Next backend. Merely forwarding those files to Strata's entries would not establish that its generated renderer, resource paths, process lifecycle, or security settings work. Strata's `local-http` mode likewise has its own protocol and does not by itself describe this combined Next/Electron workflow.
+- Strata's scanner (`desktop/scan.ts`) skips dot-prefixed names, `node_modules`, `dist`, and `coverage`, but does not honor `.gitignore`; it recursively examines other directories and rejects symlinks. Its type checker has a separate recursive walk (`desktop/type-check.ts`). Hypothesis keeps ignored private library and generated data in non-dot directories, and desktop build artifacts can contain symlinks. Do not run Strata against a live library on the assumption that Git ignores protect it. The scanner can also load named assets. A safe source selection must apply consistently to scanning, named assets, type checking, previews, and any other Strata operation that reads or sends files.
+- Strata's checker resolves packages and types primarily from its own installation with its own compiler options, rather than using this Next project's configuration. A check in a partial copy can therefore report missing dependencies or types unrelated to the real project. It cannot establish a successful check of this application.
+
+## Work needed for a real integration
+
+1. Add and test an upstream source-selection boundary that excludes private library data and generated output before traversal, including named assets and type-check inputs. It must fail closed for symlinks and paths outside the selected source, and account for data and build paths configured outside the default tree. Test with synthetic sentinel files, not private material. Review all Strata features that read or transmit source before opening a real checkout.
+2. Add an explicit Next integration to Strata that recognizes the actual route and server entries, models their relationships and relevant layer boundaries, and checks with the project's own dependencies and TypeScript configuration. Exercise both app routes and local service code in a fixture modeled on this architecture.
+3. Define a supported way to inspect and run the existing Electron host and Next backend, including startup, preload, resource resolution, loopback/session security, and process shutdown. Verify that Strata's Run does not substitute an unrelated renderer or expose library content or credentials. Keep ordinary development and packaged startup independent of Strata.
+4. Only then configure Hypothesis using supported interfaces, check the actual selected sources, and verify normal desktop development and packaged workflows with disposable libraries. Record the Strata version, checks and observed results. Preserve the import gate, local-only writes and exact-text/quote guarantees throughout.
+
+The earlier planning pass used a disposable source-only copy with a provisional Electron descriptor and observed a missing app entry. It did not validate the actual Next app or desktop workflows. This assessment is based on code inspection; no live-library Strata scan, Strata Run, or packaged smoke test was performed for it.

@@ -1,0 +1,12 @@
+.root { display: grid; gap: .9rem; margin-bottom: 2rem; }
+.root > h2, .root > p { margin: 0; }
+.root > p { color: var(--quiet); }
+.root > button { justify-self: start; }
+.field { display: grid; gap: .4rem; font-weight: 600; }
+.progress { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
+.progress p { flex-basis: 100%; margin: 0; }
+.progress progress { flex: 1 1 12rem; }
+.preview { display: grid; gap: .8rem; padding-top: .9rem; border-top: 1px solid var(--rule); }
+.preview :is(h3, h4, p) { margin: 0; }
+.preview .abstract { white-space: pre-wrap; max-height: 20rem; overflow: auto; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; }

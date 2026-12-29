@@ -171,14 +171,12 @@ describe('importPdf', () => {
     expect(again.wrote).toBe(false)
   })
 
-  it('refuses an encrypted scan with a clinical title before adding it to the repair queue', async () => {
+  it('refuses a scan with a clinical title before adding it to the repair queue', async () => {
     const root = await tempRoot()
     const pdfPath = path.join(root, 'sensitive.pdf')
-    await writeFile(pdfPath, minimalPdf([]))
+    await writeFile(pdfPath, minimalPdf([], 'Clinic letter'))
     const result = await importPdf({
       root, pdfPath, manifest: emptyManifest(), now: new Date().toISOString(),
-      info: async () => ({ title: 'Clinic letter', pages: 1, encrypted: true }),
-      extract: async () => '',
     })
     expect(result.receipt).toMatchObject({ decision: 'refused', pdfPath: '[withheld]', title: null, id: null })
     expect(result.failure).toBeNull()
@@ -245,4 +243,109 @@ describe('quotes', () => {
     expect(entries[0].consulted).toBe(true)
     expect(entries[0].sha256).toBe('abc')
   })
+})
+
+it('imports approved bytes even when the original is replaced during extraction', async () => {
+  const root = await tempRoot()
+  const pdf = path.join(root, 'candidate.pdf')
+  const text = 'This synthetic research paper has sufficient text to be classified as a study.'
+  const approved = minimalPdf([text])
+  await writeFile(pdf, approved)
+  const { readPdfInfo } = await import('./pdfbin')
+  let snapshot = ''
+  const result = await importPdf({
+    root, pdfPath: pdf, verifiedBytes: approved, manifest: emptyManifest(), now: '2026-12-27T00:00:00.000Z',
+    info: async (file) => {
+      snapshot = file
+      await writeFile(pdf, minimalPdf(['Clinic letter MRN ABC123']))
+      approved.fill(0)
+      return readPdfInfo(file)
+    },
+    layout: async (file) => {
+      expect(file).toBe(snapshot)
+      return { tool: 'pymupdf', version: 'test', title: 'Synthetic study', regions: [{ kind: 'body', page: 1, text }] }
+    },
+  })
+  expect(result.receipt.decision).toBe('study')
+  expect(await readFile(result.document!.markdownPath, 'utf8')).toContain(text)
+  await expect(readFile(snapshot)).rejects.toThrow()
+})
+
+it('legacy ingest processes the bytes captured before source replacement', async () => {
+  const root = await tempRoot()
+  const pdf = path.join(root, 'candidate.pdf')
+  const text = 'This accepted research paper contains enough words for reliable extraction.'
+  await writeFile(pdf, minimalPdf([text]))
+  const { readPdfInfo } = await import('./pdfbin')
+  const result = await importPdf({
+    root, pdfPath: pdf, manifest: emptyManifest(), now: '2026-12-27T00:00:00.000Z',
+    info: async (file) => {
+      await writeFile(pdf, minimalPdf(['Clinic letter MRN ABC123']))
+      return readPdfInfo(file)
+    },
+    layout: layoutOf(text),
+  })
+  expect(result.receipt.decision).toBe('study')
+  expect(await readFile(result.document!.markdownPath, 'utf8')).toContain(text)
+  expect(result.document!.sourceSha256).not.toBe((await import('./paths')).sha256(await readFile(pdf)))
+})
+
+it('uses a safe approved title and refuses a clinical title', async () => {
+  const root = await tempRoot()
+  const pdf = path.join(root, 'title.pdf')
+  const text = 'A synthetic study contains sufficient text for safe classification and preservation.'
+  await writeFile(pdf, minimalPdf([text]))
+  const common = { root, pdfPath: pdf, manifest: emptyManifest(), now: '2026-12-27', layout: layoutOf(text) }
+  const result = await importPdf({ ...common, approvedTitle: 'Approved research title' })
+  expect(result.document?.title).toBe('Approved research title')
+  expect(await readFile(result.document!.markdownPath, 'utf8')).toContain('Approved research title')
+  await expect(importPdf({ ...common, approvedTitle: 'Clinic letter' })).rejects.toThrow()
+})
+
+it('updates approved citation and title without changing the study body or versions, and preserves citation on reassembly', async () => {
+  const root = await tempRoot()
+  const pdf = path.join(root, 'citation.pdf')
+  const text = 'A synthetic research study has enough text for safe and reliable source extraction.'
+  await writeFile(pdf, minimalPdf([text]))
+  const common = { root, pdfPath: pdf, now: '2026-12-27', layout: layoutOf(text) }
+  const first = await importPdf({ ...common, manifest: emptyManifest() })
+  const original = await readFile(first.document!.markdownPath, 'utf8')
+  const parsed = parseFrontmatter(original)!
+  parsed.data.links = [{ target: 'manual-link', kind: 'see-also', origin: 'manual' }]
+  const yaml = (await import('yaml')).stringify(parsed.data, { lineWidth: 0, sortMapEntries: true }).trimEnd()
+  await writeFile(first.document!.markdownPath, `---\n${yaml}\n---\n${parsed.body}`)
+  const manifest = { version: 1 as const, documents: { [first.document!.id]: first.document! } }
+  const citation = { url: 'https://example.org/paper', source: 'Example Journal', publishedAt: '2024-01-02' }
+  const updated = await importPdf({ ...common, manifest, approvedTitle: 'Approved title', approvedCitation: citation, layout: async () => { throw new Error('should not reassemble') } })
+  const after = parseFrontmatter(await readFile(first.document!.markdownPath, 'utf8'))!
+  expect(after.body).toBe(parsed.body)
+  expect(after.data.citation).toEqual(citation)
+  expect(after.data.title).toBe('Approved title')
+  expect(after.data.version).toBe(parsed.data.version)
+  expect(after.data.versions).toEqual(parsed.data.versions)
+  expect(after.data.links).toEqual([{ target: 'manual-link', kind: 'see-also', origin: 'manual' }])
+  expect(updated.document?.version).toBe(first.document?.version)
+  const revisedManifest = { version: 1 as const, documents: { [updated.document!.id]: updated.document! } }
+  const same = await importPdf({ ...common, manifest: revisedManifest, approvedTitle: 'Approved title', approvedCitation: citation, layout: async () => { throw new Error('should not reassemble') } })
+  expect(same.receipt.decision).toBe('unchanged')
+  await writeFile(pdf, minimalPdf([`${text} Additional results.`]))
+  const rebuilt = await importPdf({ ...common, manifest: revisedManifest })
+  const rebuiltData = parseFrontmatter(await readFile(rebuilt.document!.markdownPath, 'utf8'))!.data
+  expect(rebuiltData.citation).toEqual(citation)
+  expect(rebuiltData.links).toEqual(expect.arrayContaining([{ target: 'manual-link', kind: 'see-also', origin: 'manual' }]))
+  expect(rebuilt.document!.version).toBe(updated.document!.version + 1)
+})
+
+it.each([
+  { url: 'file:///tmp/study.pdf' },
+  { url: 'https://user:pass@example.org/study' },
+  { url: 'https://example.org/Clinic%20letter' },
+  { url: 'https://example.org', source: 'MRN ABC123' },
+  { url: 'https://example.org', publishedAt: 'x'.repeat(101) },
+])('rejects unsafe approved citation fields without writing', async (approvedCitation) => {
+  const root = await tempRoot()
+  const pdf = path.join(root, 'paper.pdf')
+  await writeFile(pdf, minimalPdf(['A safe research paper with sufficient text for a study.']))
+  await expect(importPdf({ root, pdfPath: pdf, manifest: emptyManifest(), now: 'test', approvedCitation })).rejects.toThrow('citation')
+  await expect(readFile(path.join(root, 'content', 'references', 'paper.md'))).rejects.toThrow()
 })

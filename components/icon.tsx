@@ -18,6 +18,8 @@ const paths = {
   quote: 'M4 12h6V5H3v7c0 4 1 6 4 7m8-7h6V5h-7v7c0 4 1 6 4 7',
   external: 'M14 4h6v6m0-6L10 14m0-9H5v14h14v-5',
   sort: 'M4 6h16M4 12h11M4 18h6',
+  settings: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',
+  share: 'M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6m12 11a3 3 0 1 0-2.8-4M8.8 10.6l6.4-3.2M8.8 13.4l6.4 3.2',
 }
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
   return (

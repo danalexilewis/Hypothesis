@@ -1,6 +1,8 @@
 export interface ManifestDocument {
   id: string
   pdfPath: string
+  sourcePath?: string
+  sourceFormat?: 'markdown' | 'text' | 'docx'
   sourceSha256: string
   version: number
   method: string

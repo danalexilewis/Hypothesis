@@ -21,3 +21,6 @@ __pycache__/
 *.pyc
 Papers/
 content/todos/**
+
+# Rights-cleared public corpus fixture
+!examples/pdfs/plos-homeostasis-2017.pdf

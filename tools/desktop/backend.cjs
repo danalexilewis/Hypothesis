@@ -4,6 +4,7 @@ const path = require('node:path')
 const http = require('node:http')
 const { randomBytes } = require('node:crypto')
 const { startMcp } = require('./mcp.cjs')
+const { mcpControl } = require('./mcp-control.cjs')
 
 async function start() {
   const root = process.env.HYPOTHESIS_ROOT
@@ -24,6 +25,7 @@ async function start() {
   Object.assign(process.env, {
     NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
     HYPOTHESIS_INBOX: path.join(root, 'Papers'),
+    HYPOTHESIS_HANDBOOK_DIR: path.join(__dirname, 'handbook'),
     HYPOTHESIS_LAYOUT_DIR: __dirname,
     HYPOTHESIS_LAYOUT_PYTHON: path.join(__dirname, 'python', windows ? 'python.exe' : 'bin/python3.12'),
     PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1',
@@ -32,6 +34,8 @@ async function start() {
     XDG_CACHE_HOME: path.join(state, 'cache'),
     PATH: bin + path.delimiter + process.env.PATH,
   })
+  const checks = await require('./doctor.cjs').doctor(root)
+  const warnings = checks.filter(check => check.state === 'missing' || check.state === 'broken')
   const config = require('./.next/required-server-files.json').config
   // Writing cached Help pages inside the signed application invalidates its signature.
   config.experimental.isrFlushToDisk = false
@@ -47,11 +51,16 @@ async function start() {
   })
   server.listen(0, '127.0.0.1')
   await require('node:events').once(server, 'listening')
-  const mcp = await startMcp(root, 8787).catch(error => {
-    if (error.code !== 'EADDRINUSE') throw error
-    return null
+  const control = mcpControl(startMcp, root, state)
+  const health = await control.init()
+  process.on('message', async message => {
+    if (message?.kind !== 'mcp-control') return
+    try {
+      const result = message.action === 'set' ? await control.set(message.enabled) : await control.status()
+      process.send?.({ kind: 'mcp-result', id: message.id, result })
+    } catch { process.send?.({ kind: 'mcp-result', id: message.id, result: { state: 'error', detail: 'Could not update the agent service.' } }) }
   })
-  process.send({ origin: 'http://127.0.0.1:' + server.address().port, secret, mcp: !!mcp })
+  process.send({ origin: 'http://127.0.0.1:' + server.address().port, secret, mcp: health.state === 'healthy', mcpHealth: health, warnings })
 }
 
 process.on('disconnect', () => process.exit())

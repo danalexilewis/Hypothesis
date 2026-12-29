@@ -1,12 +1,16 @@
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-export function startProxy(options: { listen: number; nextPort: number; mcpPort: number; prefix: string }): Promise<http.Server> {
+export function startProxy(options: { listen: number; nextPort: number; mcpPort?: number; prefix: string }): Promise<http.Server> {
   const prefix = options.prefix.endsWith('/') ? options.prefix.slice(0, -1) : options.prefix
   const server = http.createServer((request, response) => {
     const url = request.url ?? '/'
     const pathOnly = url.split('?')[0] ?? '/'
     if (pathOnly === '/mcp' || pathOnly.startsWith('/mcp/')) {
+      if (options.mcpPort == null) {
+        response.writeHead(503, { 'content-type': 'text/plain' }).end('The Hypothesis agent service is unavailable.')
+        return
+      }
       forward(request, response, options.mcpPort, url)
       return
     }
@@ -45,7 +49,9 @@ function withPrefix(prefix: string, url: string): string {
 }
 
 function forward(request: IncomingMessage, response: ServerResponse, port: number, target: string) {
-  const headers = { ...request.headers, host: `127.0.0.1:${port}` }
+  // Preserve the browser-facing Host so same-origin checks in local routes can
+  // compare it to Origin, even though the Next server listens on another port.
+  const headers = { ...request.headers }
   const upstream = http.request(
     { hostname: '127.0.0.1', port, path: target, method: request.method, headers },
     (incoming) => {

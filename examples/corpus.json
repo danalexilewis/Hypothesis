@@ -45,6 +45,25 @@
     "sha256": "3ee457ce8aba952df32d75296ff9e448a6ad9e645d6a2d41ed6b01c9fd62b392"
   },
   {
+    "file": "plos-homeostasis-2017.pdf",
+    "pages": 15,
+    "sha256": "4d00db49c5b055e4ecce6c1f1b87287767b5830f1a4b6a3598b24550584e82f4",
+    "source": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0187232&type=printable",
+    "title": "Advances in applied homeostatic modelling of the relationship between thyrotropin and free thyroxine",
+    "authors": [
+      "Rudolf Hoermann",
+      "John Edward Maurice Midgley",
+      "Rolf Larisch",
+      "Johannes Wolfgang Christian Dietrich"
+    ],
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "articleUrl": "https://doi.org/10.1371/journal.pone.0187232",
+    "copyright": "\u00a9 2017 Hoermann et al.",
+    "sourceVerified": "2026-12-28",
+    "changes": "None; publisher PDF redistributed unchanged."
+  },
+  {
     "file": "frontiers-allostasis-2017.pdf",
     "pages": 28,
     "sha256": "46975c0c5485e4e8698529bc054774ba66bc695bcce55375806e8bb243f4addb",
@@ -61,12 +80,6 @@
     "pages": 7,
     "sha256": "d866441f4fdf0d6bf189a20ce2d65deb58949b9beb9151f9cd0b5da57843b741",
     "url": "https://www.frontiersin.org/journals/endocrinology/articles/10.3389/fendo.2022.1054983/pdf"
-  },
-  {
-    "file": "plos-homeostasis-2017.pdf",
-    "pages": 15,
-    "sha256": "4d00db49c5b055e4ecce6c1f1b87287767b5830f1a4b6a3598b24550584e82f4",
-    "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0187232&type=printable"
   },
   {
     "file": "plos-iodine-2017.pdf",

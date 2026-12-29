@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hypothesis · Interactive storyboard</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#202922;--quiet:#56635c;--teal:#165e53;--paper:#faf9f4;--line:#d9dcd2;--gold:#fae3a2;--book:"Iowan Old Style","Palatino Linotype",Georgia,serif;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+body{margin:0;font:15px/1.5 var(--ui);color:var(--foreground,#222e29)}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{display:inline-flex;gap:8px;align-items:center;justify-content:center;background:none;border:0;padding:0;min-height:36px;font-weight:550;line-height:1.35}
+svg{display:block;flex:none}
+:focus-visible{outline:3px solid #287cb5;outline-offset:3px}
+.skip{position:absolute;left:-9999px;z-index:5}
+.skip:focus{left:8px;background:white;color:var(--ink);padding:8px}
+h1,h2,h3,p,figure,blockquote{margin:0}
+h1,h2,h3,.note,.byline{overflow-wrap:anywhere}
+h1,h2,h3{font-family:var(--book);text-wrap:pretty}
+h1{font-size:clamp(34px,4vw,48px);font-weight:500;line-height:1.12;letter-spacing:-.035em}
+h2{font-size:clamp(22px,2.3vw,28px);font-weight:550;line-height:1.2;letter-spacing:-.025em}
+h3{font-size:21px;line-height:1.3}
+small,.sub{font:14px/1.5 var(--ui);color:var(--quiet)}
+.row,.between,.nav,.brand,.steps,.story,.actions,.trail,.tag,.meta{display:flex;align-items:center;gap:12px}
+.between,.story{justify-content:space-between}
+.story{font:14px/1.4 var(--font-sans,var(--ui));margin:auto;max-width:1184px;padding-block:12px}
+.story select{font-weight:550;border:0;background:transparent;max-width:155px;min-height:36px}
+.story option{background:white;color:#222}
+.steps{gap:6px}
+.step{width:32px;min-height:36px;position:relative;font-variant-numeric:tabular-nums}
+.step:after{content:"";position:absolute;inset:auto 3px 0;height:3px;background:var(--border,#ccd5d0);border-radius:3px}
+.step[aria-current]:after{background:currentColor}
+.step[aria-current]{font-weight:800}
+.story .actions{gap:8px}
+.story .actions button{min-width:36px;border:1px solid var(--border,#cdd6d1);border-radius:6px}
+.story .forward{padding-inline:12px}
+.cue{font-weight:500;flex:1;text-align:center;text-wrap:balance}
+#board{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:var(--radius,10px);overflow:clip;font-family:var(--ui)}
+#board :focus-visible{outline-offset:2px}
+header{border-bottom:1px solid var(--line);background:#fffefa}
+.wrap{max-width:1192px;margin:auto;padding-inline:clamp(24px,5vw,64px)}
+.mast{display:flex;align-items:center;gap:clamp(24px,5vw,72px);min-height:76px}
+.brand{font:600 clamp(23px,2.4vw,29px)/1 var(--book);color:#153e34;letter-spacing:-.045em;gap:10px}
+.nav{gap:clamp(16px,2.6vw,36px);align-self:stretch}
+.nav button{color:var(--quiet);font-size:15px;font-weight:500;position:relative}
+.nav button[aria-current]{color:var(--teal);font-weight:650}
+.nav button[aria-current]:after{content:"";position:absolute;bottom:0;height:3px;left:0;right:0;background:var(--teal)}
+.nav button{align-self:stretch}
+.mast>.actions{margin-left:auto}
+.primary,.secondary,.link,.quiet{font-size:14px;font-weight:600;border-radius:7px;min-height:40px}
+.primary,.secondary{padding:8px 16px}
+.primary{background:var(--teal);color:white}
+.secondary{background:#fffefa;color:var(--teal);border:1px solid #a2b4a9}
+.link{color:var(--teal)}
+.quiet{color:var(--quiet);font-weight:500}
+main{padding-block:clamp(28px,3.6vw,48px) 56px;min-height:604px}
+main:focus{outline:none}
+.find{display:flex;align-items:center;gap:16px;background:white;border:1px solid #9eafa5;border-radius:10px;color:var(--teal);padding:8px 12px 8px 20px;box-shadow:0 2px 5px #22392509;margin-top:20px}
+.find:focus-within{box-shadow:0 0 0 2px var(--teal)}
+.find input{min-width:0;color:var(--ink);flex:1;background:none;border:none;font-size:clamp(16px,1.8vw,19px);padding:0;height:42px;outline:none}
+.find input::placeholder{color:#606e67;opacity:1}
+.find input::-webkit-search-cancel-button{display:none}
+kbd{font:500 13px var(--ui);padding:4px 8px;border-radius:5px;border:1px solid var(--line);color:var(--quiet);background:var(--paper)}
+.split{display:grid;grid-template-columns:minmax(0,1.88fr) minmax(268px,1fr);gap:clamp(32px,5vw,72px);align-items:start;margin-top:40px}
+.sectionhead{min-height:44px;margin-bottom:12px}
+.sectionhead .row{align-items:baseline;gap:10px}
+.paperRow{width:100%;display:flex;text-align:left;justify-content:flex-start;gap:20px;border-top:1px solid var(--line);padding-block:17px;font-weight:400}
+.thumb{width:54px;flex:none;box-shadow:0 2px 4px #292f2521,0 0 0 1px #dad9ce;border-radius:2px;overflow:hidden}
+.paperRow .title,.result .title,.resume .title{display:block;font:550 clamp(19px,1.85vw,22px)/1.24 var(--book);letter-spacing:-.018em;text-wrap:pretty}
+.meta{font-size:14px;gap:6px 9px;color:var(--quiet);margin-top:6px;flex-wrap:wrap;line-height:1.45}
+.paperRow>svg:last-child{color:var(--quiet);margin-left:auto}
+.resume{display:block;width:100%;text-align:left;font-weight:400;background:#edf1e9;color:#153e34;border-radius:10px;overflow:hidden;isolation:isolate}
+.plate{display:block;width:100%;position:relative;background:#e2ebe1;color:#165744}
+.plate svg{width:100%}
+.ribbon{position:absolute;right:8%;top:0;width:22px;height:32px;background:var(--teal);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.resume .detail{display:block;padding:20px 24px 22px}
+.progress{display:block;width:100%;height:4px;border-radius:4px;background:#cfdacf;margin:20px 0 12px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--teal)}
+.resume .between{font-size:14px;font-weight:600;color:var(--teal)}
+.caption{font:13px/1.5 var(--font-sans,var(--ui));display:flex;justify-content:space-between;gap:16px;padding-block:12px;max-width:1184px;margin:auto}
+.caption button{font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.caption span{align-self:center;opacity:.85}
+.filters{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:24px 0 0}
+.filters button{gap:6px;color:var(--quiet);font-size:14px;padding:0 0 12px;border-bottom:3px solid transparent;border-radius:0}
+.filters button[aria-pressed=true]{color:var(--teal);border-color:var(--teal)}
+.result{display:block;text-align:left;width:100%;font-weight:400;padding:24px 0;border-bottom:1px solid var(--line)}
+.result .title{font-size:clamp(21px,2.1vw,26px)}
+.result .body{display:block;font:clamp(17px,1.7vw,19px)/1.55 var(--book);margin-top:12px;max-width:72ch}
+.result .link{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:24px}
+mark,::selection{background:var(--gold);color:var(--ink)}
+mark{box-shadow:2px 0 var(--gold),-2px 0 var(--gold)}
+.trail{justify-content:space-between;margin-bottom:20px}
+.trail button{font-size:14px}
+.trail .quiet{color:var(--teal)}
+.byline{margin-top:10px;color:var(--quiet)}
+.reading{font:clamp(19px,1.75vw,22px)/1.64 var(--book)}
+.reading p{margin-top:18px}
+.reading p:first-of-type{margin-top:12px}
+.reading h2{font-size:clamp(23px,2.35vw,30px)}
+.reader h1,.draft h1{font-size:clamp(30px,3.3vw,41px)}
+.readgrid{border-top:1px solid var(--line);padding-top:32px;margin-top:28px}
+.reader,.draft{padding-top:24px}
+.sentence{cursor:text}
+.note{position:relative;background:#eef2e9;border-radius:0 8px 8px 0;padding:22px 24px;border-left:3px solid var(--teal)}
+.note.pinned{margin-top:108px}
+.note.pinned:before{content:"";position:absolute;top:36px;right:100%;width:clamp(20px,3.2vw,48px);border-top:1px solid #6c8879}
+.note h2{font-size:23px}
+.note .sub{margin-top:8px}
+.tag{color:var(--teal);font:650 14px/1.4 var(--ui);gap:8px}
+.note blockquote{font:18px/1.45 var(--book);margin:12px 0;overflow-wrap:anywhere}
+label{display:block;font-size:14px;font-weight:550;margin-bottom:6px}
+.field{border:1px solid #88988f;padding:10px 12px;border-radius:6px;background:#fffefa;width:100%;min-height:42px}
+.note label{margin-top:16px}
+.note .primary,.note .secondary{width:100%;margin-top:16px}
+.note .link{margin-top:6px}
+.note .quiet{width:100%;margin-top:4px}
+.reading figure{display:flex;align-items:center;gap:20px;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.reading figure svg{width:46%;color:var(--teal)}
+figcaption{font:italic 16px/1.55 var(--book);color:var(--quiet)}
+.doc{border:1px solid var(--line);box-shadow:0 3px 8px #192e2010;background:white;border-radius:6px;padding:clamp(22px,3.8vw,48px);min-height:340px}
+.doc h2{margin-bottom:18px}
+.doc p{font:20px/1.65 var(--book)}
+.cite{min-height:0;display:inline;color:var(--teal);font:bold 16px/1 var(--ui);vertical-align:super;text-decoration:underline;padding:4px}
+.source{padding-top:18px;margin-top:36px;border-top:1px solid var(--line);font:16px/1.5 var(--book)}
+.source button{text-align:left;justify-content:flex-start}
+.draft .split{margin-top:24px}
+.draft .note{margin-top:16px}
+.short{max-width:720px;margin:auto;padding-top:56px}
+.short>p{margin:16px 0 24px;max-width:60ch;color:var(--quiet);font-size:17px}
+.short h2{margin-top:32px}
+.short .primary{margin-top:24px}
+.receipt{padding:20px 0;border-bottom:1px solid var(--line);align-items:start}
+.receipt svg{color:var(--teal);margin-top:2px}
+.receipt .sub{margin-top:4px}
+.empty{padding:40px 0}
+.empty p{margin:12px 0}
+dialog{border:none;color:var(--ink);border-radius:12px;background:var(--paper);padding:28px;width:min(460px,92%);box-shadow:0 14px 60px #10252133}
+dialog::backdrop{background:#15271f55}
+dialog p,dialog .field,dialog .row{margin-top:14px}
+dialog button.link{display:flex}
+dialog .between{margin-bottom:14px}
+dialog .between button{min-width:36px}
+dialog figure{font:18px/1.5 var(--book);margin-top:20px}
+@media(hover:hover) and (pointer:fine){
+button:hover{color:var(--teal);text-decoration:underline;text-underline-offset:4px}
+.story button:hover{color:inherit}
+.primary:hover{background:#10483e;color:white;text-decoration:none}
+.paperRow:hover,.result:hover,.resume:hover{text-decoration:none}
+.paperRow:hover .title,.result:hover .title,.resume:hover .title,.sentence:hover{text-decoration:underline;text-decoration-color:#84a397;text-underline-offset:4px}
+}
+@media(min-width:850px){.story,.caption{padding-inline:24px}}
+@media(max-width:940px){
+.wrap{padding-inline:32px}
+.mast{gap:28px}.nav{gap:20px}
+.story{gap:12px}.step{width:24px}.steps{gap:2px}
+.split{gap:32px;grid-template-columns:minmax(0,1.6fr) minmax(238px,1fr)}
+.paperRow{gap:14px}.thumb{width:46px}.meta{font-size:13px}
+.note,.resume .detail{padding:16px}
+}
+@media(max-width:800px){
+.wrap{padding-inline:24px}
+.mast{min-height:64px;gap:22px}.nav{gap:16px}.nav button{font-size:14px}
+.brand{gap:6px}.brand svg{width:28px}
+.mast>.actions{gap:8px}.mast .secondary{padding:6px 10px}
+.sectionhead .row small,.paperRow>svg:last-child,.optional{display:none}
+.split{gap:24px;grid-template-columns:minmax(0,1.52fr) minmax(224px,1fr);margin-top:28px}
+.note.pinned:before{width:15px}.note.pinned{margin-top:132px}
+.steps{display:none}.cue{text-align:left}.story{font-size:13px}
+.meta{gap:4px 6px}.find{gap:10px}
+.reading figure{display:block}.reading figure svg{width:76%}
+}
+@media(max-width:640px){
+.story{flex-wrap:wrap;gap:4px 8px;padding-block:8px}
+.story .cue{flex-basis:100%;order:3;padding:6px 0}
+.story .actions{margin-left:auto}
+.wrap{padding-inline:18px}
+.mast{flex-wrap:wrap;gap:0;padding-top:8px}
+.nav{order:3;flex-basis:100%;gap:26px;min-height:46px}
+.brand{font-size:23px}
+main{padding-block:24px 32px;min-height:460px}
+.split{display:flex;flex-direction:column;align-items:stretch;gap:28px}
+.find{margin-top:16px;padding:5px 10px;gap:8px}
+.find kbd,.find .primary span,.mast .secondary span,.resume .meta,.paperRow .meta i{display:none}
+.find .primary{padding:0;min-width:42px}
+.paperRow{gap:14px;padding-block:16px}
+.thumb{width:42px}.meta{font-size:13px}
+.sectionhead{margin-bottom:4px}
+.resume{display:flex;align-items:stretch}
+.resume .plate{width:34%;display:flex;align-items:center;flex:none}
+.resume .detail{flex:1}.progress{margin-top:12px}.resume .between{font-size:13px;gap:4px}.resume .between svg{display:none}
+.filters{gap:16px;overflow:auto}.filters button{flex:none}
+.readgrid{padding-top:20px;margin-top:22px}
+.note.pinned{margin-top:0}.note.pinned:before{display:none}
+.reader .reading{display:contents}.reading p,.reading p:first-of-type{margin:0}
+.reader .split{gap:16px}
+.reading p.tail,.reading figure{order:3}.reading figure{margin-top:0}
+.trail{margin-bottom:12px;gap:8px}.trail button{font-size:13px}
+.caption{gap:8px;font-size:12px}.caption button{flex:none}
+.short{padding-top:20px}
+}
+@media(pointer:coarse){button,.primary,.secondary,.link,.quiet,.nav,.story .actions button,.field,.story select{min-height:48px}.story .actions button,.step,.find .primary{min-width:48px}.steps{display:none}}
+@media(max-width:359px){.mast .secondary{font-size:13px;padding-inline:6px;gap:4px}.brand{font-size:21px}.brand svg{width:22px}.nav{gap:18px}.wrap{padding-inline:14px}}
+@media(prefers-reduced-motion:reduce){::view-transition-group(*){animation:none}}
+@media(prefers-reduced-motion:no-preference){::view-transition-old(root),::view-transition-new(root){animation-duration:.14s}}
+</style>
+</head>
+<body>
+<a href="#scene" class="skip">Skip to prototype</a>
+<nav class="story" aria-label="Storyboard controls">
+  <select id="flow" aria-label="Storyline">
+    <option value="cite">Find &amp; cite</option><option value="import">First import</option>
+  </select>
+  <div class="steps" id="steps"></div>
+  <div class="cue" id="cue" aria-live="polite"></div>
+  <div class="actions" id="controls"></div>
+</nav>
+<div id="board"></div>
+<footer class="caption"><span>Interactive storyboard · Fictional papers and quotes · No files accessed</span><button data-do="reset">Start over</button></footer>
+<dialog id="detail" aria-labelledby="detailTitle"></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const icons = {
+  left:'M19 12H5m6-6-6 6 6 6', right:'M5 12h14m-6-6 6 6-6 6',
+  next:'m9 6 6 6-6 6', down:'m6 9 6 6 6-6', plus:'M5 12h14M12 5v14',
+  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5',
+  close:'m6 6 12 12M18 6 6 18', check:'m4 12 5 5L20 6',
+  book:'M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-3-1-7-1-10 1Zm0 0v14',
+  more:'M5 12h.1m6.9 0h.1m6.9 0h.1', external:'M14 4h6v6m0-6L10 14m0-9H5v14h14v-5',
+  folder:'M3 5h7l2 3h9v11H3Z', quote:'M4 12h6V5H3v7c0 4 1 6 4 7m8-7h6V5h-7v7c0 4 1 6 4 7',
+  hold:'M9 9v6m6-6v6m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  stop:'M5.7 5.7 18.3 18.3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  sort:'M4 6h16M4 12h11M4 18h6'
+};
+function icon(key,size=18){
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${key==='more'?3.5:1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
+}
+const logo = `<svg aria-hidden="true" width="36" height="36" viewBox="0 0 40 40" fill="currentColor">
+<path d="M2 8q8 0 16 6v21Q11 30 2 30ZM38 8q-8 0-16 6v21q7-5 16-5Z"/>
+<path d="M7 4q7 1 13 7 6-6 13-7" stroke="currentColor" stroke-width="2.4" fill="none"/>
+<path d="M6 14q5 0 9 3m-9 2q5 0 9 3m-9 2q5 0 9 3m19-13q-5 0-9 3m9 2q-5 0-9 3m9 2q-5 0-9 3" fill="none" stroke="#faf9f4" stroke-width="1.35"/></svg>`;
+function btn(action,content,style='link',label=''){
+  return `<button type="button" data-do="${action}" class="${style}" ${label?'aria-label="'+esc(label)+'"':''}>${content}</button>`;
+}
+
+// All text and illustrations in the sample library are invented for this storyboard.
+const papers = [
+  ['The thyroid set point in a two-curve model','M. Ellis & J. Lin','Endocrine Modelling','2026',6,15,'Locating the intersection',
+   'The two curves describe the same system from different directions. We plotted both on a common scale to compare their positions.',
+   'We defined the set point as the intersection of the two fitted curves.',
+   'Figure 2 shows the construction. The dotted lines connect the intersection to its coordinates on each axis.'],
+  ['Mapping feedback in the pituitary–thyroid axis','A. Shah et al.','Systems Physiology','2025',4,18,'Comparing the curves',
+   'We drew each pair of curves on the same axes. The axes were fixed across all panels.',
+   'Each panel shows how the estimated set point moves as the slope changes.',
+   'We used a solid line for the first curve and a dashed line for the second. The small circle marks their intersection.'],
+  ['Day-to-day variation in thyroid hormone rhythms','S. Lau & E. Tan','Journal of Biological Timing','2024',3,12,'Aligning the plots',
+   'The horizontal axis represents time. Each series starts at the same hour so that the curves can be compared directly.',
+   'We aligned the curves by the time of the first peak.',
+   'The dotted line shows the midpoint of the observation window. We repeated this procedure for each panel.'],
+  ['A visual guide to endocrine feedback loops','N. Bell et al.','Reviews in Endocrinology','2023',7,22,'Reading a feedback diagram',
+   'Each diagram uses the same symbols throughout. The caption lists the variables that appear in the panel.',
+   'The direction of each arrow indicates the order of the steps in the model.',
+   'We traced each loop from the top of the diagram and labelled the steps in order.']
+];
+const projectName='Thyroid feedback review';
+const noteText='Compare the two definitions of the set point. Which figure makes the difference clearest?';
+const stories={
+  cite:['Search the library for “set point”.','Open the first match on page 6.','Select the sentence that defines the set point.','Save the quote to a project.','Insert the quote and its citation.','Follow [1] back to the source.','Check the quote in context.'],
+  import:['Start with published PDFs only.','Review what was added and what stayed out.','Open a paper or start a search.']
+};
+let flow='cite',step=0,query='',filter='All',paper=0,selection='',project=projectName,saved=false,cited=false,sortByTitle=false;
+let lastQuote=null;
+function rememberQuote(){
+  lastQuote={paper,selection,project,cited};
+}
+function openQuote(){
+  ({paper,selection,project,cited}=lastQuote);
+  flow='cite';saved=true;go(cited?5:4);
+}
+function chart(){
+  return `<svg viewBox="0 0 360 184" role="img" aria-label="Illustrative figure showing two curves meeting at point S" fill="none" stroke="currentColor">
+    <g opacity=".12" stroke-width=".65">${Array.from({length:13},(_,i)=>'<path d="M'+(56+20*i)+' 22v126"/>').join('')}
+    ${Array.from({length:7},(_,i)=>'<path d="M46 '+(28+20*i)+'h268"/>').join('')}</g>
+    <path d="M46 20v128h272" stroke-width="1.35"/>
+    <path d="M51 28C72 31 104 46 153 80S247 132 311 134" stroke-width="2.6"/>
+    <path d="M51 139C101 132 118 101 153 80S230 37 311 36" stroke-width="2.6"/>
+    <path d="M46 80h107v68" stroke-dasharray="4 4"/>
+    <circle cx="153" cy="80" r="8" fill="#f8da88" stroke-width="1.6"/>
+    <circle cx="153" cy="80" r="2.5" fill="currentColor" stroke="none"/>
+    <g font-family="Georgia,serif" font-style="italic" font-size="16" fill="currentColor" stroke="none">
+    <text x="148" y="61">S</text><text x="285" y="29">A</text><text x="285" y="123">B</text>
+    <text x="29" y="84">y</text><text x="149" y="165">x</text></g>
+  </svg>`;
+}
+function miniature(i){
+  const ink=['#196253','#536b88','#975333','#665b77'][i];
+  const lines=(x,y,n,w)=>Array.from({length:n},(_,j)=>`<path d="M${x} ${y+j*3}h${w-(j%4===3?6:0)}"/>`).join('');
+  const plots=['M43 49q7 14 25 15M43 64q9-15 25-15','M43 64l4-8 4 5 5-12 5 5 7-9','M43 56q3-15 7 0t7 0t7 0t5 0','M44 63v-9h5v9m4 0V48h5v15m4 0V51h5v12'];
+  return `<svg aria-hidden="true" class="thumb" viewBox="0 0 80 104" fill="none">
+    <rect width="80" height="104" fill="#fff"/><path stroke="${ink}" stroke-width="6" d="M0 3h80"/>
+    <path stroke="${ink}" stroke-width="2" d="M9 12h29"/><path stroke="#242e26" stroke-width="3" d="M9 19h60M9 24h${[45,54,40,32][i]}"/>
+    <path stroke="#60685e" stroke-width="1.5" d="M9 30h35"/>
+    <g stroke="#a1a59d" stroke-width="1">${lines(9,37,3,62)}${lines(9,49,16,28)}${lines(43,70,9,28)}</g>
+    <path d="${plots[i]}" stroke="${ink}" stroke-width="1.65"/></svg>`;
+}
+function header(){
+  const nav=(name,action,current)=>`<button data-do="${action}" ${current?'aria-current="page"':''}>${name}</button>`;
+  return `<header><div class="wrap mast">
+    ${btn('library',logo+'Hypothesis','brand')}
+    <nav class="nav" aria-label="Hypothesis">
+      ${nav('Library','library',flow==='import'||![4,5].includes(step))}
+      ${nav('Projects','projects',flow==='cite'&&[4,5].includes(step))}
+      ${nav('Notes','notes',false)}
+      ${nav('More '+icon('down',14),'more',false)}
+    </nav>
+    <div class="actions">${flow==='import'&&step<2?'':btn('import',icon('plus')+'Import PDFs','secondary')}</div>
+  </div></header>`;
+}
+function searchBar(){
+  return `<form class="find" id="search" role="search">${icon('search',23)}
+    <input type="search" id="q" value="${esc(query)}" placeholder="${matchMedia('(max-width:640px)').matches?'Search library':'Search papers, notes and projects'}" aria-label="Search papers, notes and projects" autocomplete="off">
+    ${query?btn('library',icon('close'),'quiet','Clear search'):'<kbd>'+(navigator.platform.includes('Mac')?'⌘ K':'Ctrl K')+'</kbd>'}
+    <button class="primary" aria-label="Search" type="submit"><span>Search</span>${icon('right')}</button>
+  </form>`;
+}
+function metadata(p){
+  return `<span class="meta">${p[1]}<span>·</span>${p[3]}<i> · ${p[2]}</i></span>`;
+}
+function library(){
+  const fresh=flow==='import';
+  const ids=fresh?[0,1]:[0,1,2,3];
+  if(sortByTitle)ids.sort((a,b)=>papers[a][0].localeCompare(papers[b][0]));
+  return `<h1>Library</h1>${searchBar()}
+    <div class="split" ${fresh?'style="display:block"':''}>
+    <section><div class="between sectionhead">
+      <div class="row"><h2>Papers</h2><small>${ids.length}</small></div>
+      ${btn('sort',icon('sort')+(sortByTitle?'Title A–Z':'Recently added')+icon('down',14),'quiet')}
+    </div>
+    ${ids.map(i=>btn('paper-'+i,miniature(i)+'<span><span class="title">'+papers[i][0]+'</span>'+metadata(papers[i])+'</span>'+icon('next'),'paperRow')).join('')}
+    </section>
+    ${fresh?'':`<aside><div class="sectionhead row"><h2>Continue reading</h2></div>
+      ${btn('paper-0',`<span class="plate">${chart()}<span class="ribbon"></span></span>
+      <span class="detail"><span class="title">${papers[0][0]}</span>
+      <span class="meta">M. Ellis &amp; J. Lin · 2026</span>
+      <span class="progress"><i style="width:40%"></i></span>
+      <span class="between">Resume at page 6 of 15 ${icon('right')}</span></span>`,'resume')}</aside>`}
+    </div>`;
+}
+function highlight(text,term){
+  const i=term===selection&&selection?text.indexOf(term):text.toLowerCase().indexOf(term.toLowerCase());
+  return !term||i<0?esc(text):esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+term.length))+'</mark>'+esc(text.slice(i+term.length));
+}
+function results(){
+  const rows=papers.map((p,i)=>({title:p[0],body:p[8],meta:metadata(p),verb:'Read page '+p[4],type:'Papers',action:'paper-'+i}));
+  rows.push({title:'Questions for journal club',body:noteText,verb:'Read note',type:'Notes',action:'notes'},
+    {title:projectName,body:'How should we describe the intersection of the two curves?',verb:'Open project',type:'Projects',action:'projects'});
+  const matches=rows.filter(r=>(r.title+' '+r.body+' '+(r.meta||'').replace(/<[^>]+>/g,'')).toLowerCase().includes(query.toLowerCase()));
+  const selected=k=>matches.filter(r=>k==='All'||r.type===k);
+  return `<h1>Search results</h1>${searchBar()}
+    <div class="filters" role="group" aria-label="Filter results">
+    ${['All','Papers','Notes','Projects'].map(k=>`<button data-do="filter-${k}" aria-pressed="${filter===k}">${k} ${selected(k).length}</button>`).join('')}</div>
+    ${selected(filter).map(r=>btn(r.action,`<span class="title">${highlight(r.title,query)}</span>
+      ${r.meta||'<span class="meta">'+r.type+'</span>'}<span class="body">${highlight(r.body,query)}</span>
+      <span class="link">${r.verb} ${icon('right',16)}</span>`,'result')).join('')||
+    `<section class="empty"><h2>No matches ${filter==='All'?'':'in '+filter.toLowerCase()}</h2><p>Try a shorter phrase or search all collections.</p>${btn('example','Search for “set point” '+icon('right'),'secondary')}</section>`}`;
+}
+function sourceNote(p){
+  if(step===6)return `<aside class="note pinned"><div class="tag">${icon('check')} Citation [1] · Page ${p[4]}</div>
+    <p class="sub">The highlighted text matches the quote in <strong>${esc(project)}</strong>.</p>
+    ${btn('draft',icon('left')+'Back to draft','secondary')}</aside>`;
+  if(saved)return `<aside class="note pinned" role="status"><div class="tag">${icon('check')} Quote saved</div>
+    <blockquote>“${esc(selection)}”</blockquote><p class="sub">Page ${p[4]} · ${esc(project)}</p>
+    ${btn('draft','Open project '+icon('right'),'primary')}${btn('keep','Keep reading','quiet')}</aside>`;
+  if(!selection)return `<aside class="note"><div class="tag">${icon('quote')} Save a quote</div>
+    <p class="sub">Select text or tap a paragraph to save it to a project.</p>
+    ${btn('select','Select example sentence','link')}</aside>`;
+  return `<aside class="note pinned" id="saveNote"><div class="tag">${icon('quote')} Quote · Page ${p[4]}</div>
+    <label for="project">Save to project</label>
+    <select class="field" id="project">${[...new Set([project,projectName,'Journal club'])].map(n=>'<option>'+esc(n)+'</option>').join('')}<option value="">+ New project…</option></select>
+    ${btn('save','Save quote','primary')}${btn('cancel','Clear selection','quiet')}</aside>`;
+}
+function reader(){
+  const p=papers[paper],back=step===6?'draft':query?'back':'library';
+  const line=(text,i)=>`<span class="sentence" data-line="${i}">${selection&&text.includes(selection)?highlight(text,selection):highlight(text,selection?'':query)}</span>`;
+  return `<div class="trail">${btn(back,icon('left')+(step===6?'Back to draft':query?'Back to results':'Library'),'quiet')}
+    ${btn('pdf','Open PDF '+icon('external',16),'link')}</div>
+    <h1>${p[0]}</h1><div class="byline">${p[1]} · <i>${p[2]}</i> · ${p[3]} &nbsp; / &nbsp; Page ${p[4]} of ${p[5]}</div>
+    <div class="split readgrid"><article class="reading">
+    <h2>${p[6]}</h2>
+    <p>${line(p[7],7)}</p><p>${line(p[8],8)}</p><p class="tail">${line(p[9],9)}</p>
+    ${paper===0?`<figure>${chart()}<figcaption>Fig. 2 &nbsp; The set point (S) at the intersection of curves A and B.</figcaption></figure>`:''}
+    </article>${sourceNote(p)}</div>`;
+}
+function citedText(page){
+  const split=selection.lastIndexOf(' ')+1;
+  const link=btn('verify','[1]','cite','Citation 1, return to page '+page);
+  return '“'+esc(selection.slice(0,split))+'<span style="white-space:nowrap">'+esc(selection.slice(split))+'”'+link+'</span>';
+}
+function draft(){
+  const p=papers[paper];
+  return `<div class="trail">${btn('projects',icon('left')+'Projects','quiet')}<span class="sub">Sample draft</span></div>
+    <h1>${esc(project)}</h1>
+    <div class="split"><article class="doc"><h2>Notes for journal club</h2>
+    <p>${paper===0?'How do the authors locate the set point?':'Which part of the model should we discuss?'} ${cited?citedText(p[4]):'<span style="border-left:2px solid var(--teal)" aria-hidden="true"></span>'}</p>
+    ${cited?`<div class="source"><h3>References</h3>${btn('verify','[1] &nbsp; '+p[1]+' ('+p[3]+'). '+p[0]+', p. '+p[4]+'. '+icon('external',15))}</div>`:''}
+    </article><aside><h2>Saved quotes</h2><div class="note">
+    <div class="tag">${icon(cited?'check':'quote')} ${cited?'Cited as [1]':'Page '+p[4]}</div>
+    <blockquote>“${esc(selection)}”</blockquote>
+    <p class="sub">${p[1]} · ${p[3]} · p. ${p[4]}</p>
+    ${cited?btn('verify','Check source '+icon('right'),'secondary'):btn('cite','Insert quote and citation','primary')}
+    </div></aside></div>`;
+}
+function imports(){
+  if(step===2)return library();
+  const receipt=(symbol,title,text)=>`<div class="row receipt">${icon(symbol,22)}<div><strong>${title}</strong><p class="sub">${text}</p></div></div>`;
+  if(step===1)return `<section class="short"><h1>2 papers added</h1><p>Four files checked. Only the two published papers are searchable.</p>
+    ${receipt('check','Added to Library',papers[0][0]+'<br>'+papers[1][0])}
+    ${receipt('hold','1 scan held for review','No readable text was found. Try a PDF with selectable text.')}
+    ${receipt('stop','1 file refused','Nothing was copied or indexed. File details are hidden.')}
+    ${btn('next','View library '+icon('right'),'primary')}</section>`;
+  return `<section class="short"><h1>Add your first papers</h1>
+    <p>Put published PDFs in the <strong>Papers</strong> folder beside Hypothesis. Leave them there so you can open the originals later.</p>
+    <div class="note"><div class="tag">${icon('folder')} Papers</div>
+    <p style="margin-top:8px">Check the folder before importing. Never include patient records, letters or private files. Automatic checks can miss sensitive details.</p></div>
+    ${btn('next','Import Papers folder '+icon('right'),'primary')}
+    <p class="sub">This walkthrough uses a sample folder. It won’t read your files.</p></section>`;
+}
+function render(){
+  const scenes=stories[flow],last=step===scenes.length-1;
+  $('flow').value=flow;
+  $('steps').innerHTML=scenes.map((s,i)=>`<button class="step" data-do="step-${i}" aria-label="${i+1}. ${s}" title="${s}" ${i===step?'aria-current="step"':''}>${i+1}</button>`).join('');
+  let cue=scenes[step];
+  if(flow==='cite'){
+    if(step===1 && (query!=='set point'||filter!=='All'))cue='Choose a match or revise your search.';
+    if(step===2 && paper!==0)cue='Select a passage to quote.';
+    if(step===3 && saved)cue='Open the project to use the quote.';
+  }
+  $('cue').textContent=(step+1)+' / '+scenes.length+'   ·   '+cue;
+  $('controls').innerHTML=(step?btn('prev',icon('left'),'','Previous scene'):'')+btn(last?'reset':'next',last?'Replay':'Next '+icon('right',16),'forward');
+  const isReader=flow==='cite'&&[2,3,6].includes(step);
+  const body=flow==='import'?imports():step===0?library():step===1?results():isReader?reader():draft();
+  $('board').innerHTML=header()+`<main class="wrap ${isReader?'reader':step>=4?'draft':''}" tabindex="-1" id="scene">${body}</main>`;
+}
+function alignNote(){
+  const note=document.querySelector('.note.pinned');
+  const passage=document.querySelector('.reading mark');
+  if(!note||!passage)return;
+  const paragraph=passage.closest('p');
+  if(matchMedia('(max-width:640px)').matches){
+    note.style.marginTop='';
+    for(const el of document.querySelectorAll('.reading p')){
+      el.style.order=el===paragraph?0:el.compareDocumentPosition(paragraph)&Node.DOCUMENT_POSITION_FOLLOWING?0:3;
+    }
+    return;
+  }
+  const offset=passage.getBoundingClientRect().top-document.querySelector('.reading').getBoundingClientRect().top;
+  note.style.marginTop=Math.max(0,offset-24)+'px';
+}
+window.addEventListener('resize',alignNote);
+function go(i,focus=true){
+  step=i;
+  if($('detail').open)$('detail').close();
+  const update=()=>{
+    render();
+    alignNote();
+    if(focus){$('scene').focus({preventScroll:true});window.scrollTo(0,0)}
+  };
+  if(focus&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(update);
+  else update();
+}
+function scene(i){
+  if(flow==='cite'){
+    if(!i){query='';filter='All';paper=0;project=projectName}
+    if(!query&&(i===1||i>0&&step===0))query='set point';
+    if(i===1){filter='All';paper=0}
+    selection=i>=3?selection||papers[paper][8]:'';
+    saved=i>=4;cited=i>=5;
+    if(saved)rememberQuote();
+  }
+  go(i);
+}
+function modal(title,content){
+  const dialog=$('detail');
+  dialog.innerHTML=`<div class="between"><h2 id="detailTitle">${title}</h2>${btn('close',icon('close'),'quiet','Close')}</div>${content}`;
+  if(!dialog.open)dialog.showModal();
+}
+function choose(value){
+  if(!value.trim()||!papers[paper].slice(7).some(text=>text.includes(value)))return;
+  selection=value;saved=cited=false;go(3,false);
+  $('saveNote').scrollIntoView({block:'nearest'});
+}
+function search(text){
+  query=text.trim();flow='cite';paper=0;selection='';filter='All';saved=cited=false;
+  go(query?1:0);
+}
+$('flow').onchange=event=>{flow=event.target.value;scene(0)};
+document.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(event.target.id==='search'){
+    const term=$('q').value.trim();
+    if(term)search(term);
+    else modal('Search library','<p>Enter a word or phrase to find a paper, note or project.</p>'+btn('example','Search for “set point” '+icon('right')));
+  }
+  if(event.target.id==='create'){
+    const name=$('name').value.trim();
+    if(name){project=name;go(step,false)}
+  }
+});
+document.addEventListener('change',event=>{
+  if(event.target.id!=='project')return;
+  if(event.target.value){project=event.target.value;return}
+  event.target.value=project;
+  modal('New project',`<form id="create"><label for="name">Project name (required)</label><input id="name" class="field" required maxlength="60" pattern=".*\\S.*"><div class="row"><button class="primary">Create project</button></div></form>`);
+});
+document.addEventListener('keydown',event=>{
+  if($('detail').open||!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='k')return;
+  event.preventDefault();
+  if(!$('q')){flow='cite';query='';step=0;render()}
+  $('q').focus();$('q').select();
+});
+document.addEventListener('click',event=>{
+  const sentence=event.target.closest('[data-line]');
+  if(sentence&&step!==6){
+    const range=window.getSelection();
+    const text=range.toString();
+    if(text&&!sentence.contains(range.anchorNode))return modal('Select a shorter passage','<p>Choose text within one paragraph in this sample.</p>');
+    return choose(text||papers[paper][Number(sentence.dataset.line)]);
+  }
+  const action=event.target.closest('[data-do]')?.dataset.do;
+  if(!action)return;
+  const [key,arg]=action.split('-');
+  switch(key){
+    case 'step':if(Number(arg)!==step)scene(Number(arg));return;
+    case 'prev':return scene(step-1);
+    case 'next':return scene(step+1);
+    case 'reset':lastQuote=null;sortByTitle=false;return scene(0);
+    case 'library':if(flow==='import'&&step>0)return scene(2);flow='cite';return scene(0);
+    case 'history':flow='import';return scene(1);
+    case 'import':flow='import';return scene(0);
+    case 'example':return search('set point');
+    case 'filter':filter=arg;return go(1,false);
+    case 'paper':if(flow==='import')query='';flow='cite';paper=Number(arg);selection='';saved=cited=false;return go(2);
+    case 'back':return go(1);
+    case 'select':return choose(papers[paper][8]);
+    case 'keep':
+    case 'cancel':selection='';saved=cited=false;return go(2,false);
+    case 'save':saved=true;rememberQuote();return go(3,false);
+    case 'open':return openQuote();
+    case 'draft':return go(cited?5:4);
+    case 'cite':return scene(5);
+    case 'verify':return scene(6);
+    case 'close':return $('detail').close();
+    case 'sort':return modal('Sort papers',btn('recent','Recently added '+(!sortByTitle?icon('check'):''))+btn('title','Title A–Z '+(sortByTitle?icon('check'):'')));
+    case 'recent':
+    case 'title':sortByTitle=key==='title';return go(step,false);
+    case 'projects':return modal('Projects',lastQuote?btn('open',icon('folder')+esc(lastQuote.project)+icon('right')):'<p>Save a quote from a paper to start the sample draft.</p>'+btn('example','Find a paper '+icon('right')));
+    case 'notes':return modal('Questions for journal club','<p>'+noteText+'</p>'+btn('example','Find related papers '+icon('right')));
+    case 'more':return modal('More',btn('graph','Citation graph '+icon('next'))+btn('help','Handbook '+icon('next'))+btn('history','Import history '+icon('next')));
+    case 'graph':return modal('Citation graph',lastQuote?'<p>'+esc(lastQuote.project)+(lastQuote.cited?' cites ':' has a quote from ')+papers[lastQuote.paper][0]+'.</p>'+btn('open','Open project '+icon('right')):'<p>Save a quote to connect a paper to a project.</p>');
+    case 'help':return modal('Handbook','<p>Search for a term and open a page. Select text to save a quote, then insert its citation in a project.</p>'+btn('example','Try the example '+icon('right')));
+    case 'pdf':return modal('Original PDF · Page '+papers[paper][4],'<p class="sub">Illustrative page preview. No real PDF is loaded.</p><figure><h3>'+papers[paper][6]+'</h3><p>'+papers[paper].slice(7).join(' ')+'</p></figure>');
+  }
+});
+render();
+</script>
+</body>
+</html>

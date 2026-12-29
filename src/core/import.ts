@@ -1,13 +1,15 @@
-import { cp, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parseBbox } from './bbox'
 import { studyDocument } from './document'
-import { parseFrontmatter } from './frontmatter'
+import { parseFrontmatter, type ApprovedCitation } from './frontmatter'
+import { stringify } from 'yaml'
 import { RECOGNIZER_VERSION, classifyExtract, clinicalFindings, type Toolchain } from './gate'
 import { renderLayout, retainTextLayer, studyTitle, type LayoutDocument } from './layout'
-import { LAYOUT_TOOL, commandVersion, extractBbox, layoutMethod, readPdfInfo, runLayout, which } from './pdfbin'
+import { LAYOUT_TOOL, commandVersion, extractBbox, layoutMethod, readPdfInfo, runLayout, titleFromPdfInfo, which } from './pdfbin'
 import { referencesDir, sha256, writeText } from './paths'
+import { runWithInput } from './preview'
 import { slugifyPath, uniqueSlug } from './slug'
 import type { FailureRecord, Manifest, ManifestDocument, Receipt } from './types'
 
@@ -38,7 +40,7 @@ export function clearToolchainCache(): void {
   toolchainCache = null
 }
 
-export async function importPdf(input: {
+interface ImportPdfInput {
   root: string
   pdfPath: string
   relativeTo?: string
@@ -47,7 +49,22 @@ export async function importPdf(input: {
   extract?: (file: string) => Promise<string>
   info?: (file: string) => Promise<{ title: string | null; pages: number; encrypted: boolean }>
   layout?: (file: string, figureDir: string) => Promise<LayoutDocument>
-}): Promise<ImportResult> {
+  /** Exact bytes approved by the local preview. Screened again before any disk staging. */
+  verifiedBytes?: Buffer
+  approvedTitle?: string
+  approvedCitation?: ApprovedCitation
+}
+
+export async function importPdf(input: ImportPdfInput): Promise<ImportResult> {
+  if (input.verifiedBytes) input = { ...input, verifiedBytes: Buffer.from(input.verifiedBytes) }
+  if (input.approvedTitle !== undefined && (!input.approvedTitle.trim() || input.approvedTitle.length > 1000 || /[\r\n]/.test(input.approvedTitle) || clinicalFindings(input.approvedTitle).length)) {
+    throw new Error('The approved title could not pass the clinical data gate.')
+  }
+  if (input.approvedCitation !== undefined) input = { ...input, approvedCitation: validateCitation(input.approvedCitation) }
+  return importPdfInner(input)
+}
+
+async function importPdfInner(input: ImportPdfInput): Promise<ImportResult> {
   const toolchain = await probeToolchain()
   const absolute = path.resolve(input.pdfPath)
   const base = emptyReceipt(absolute, toolchain, input.now)
@@ -66,7 +83,7 @@ export async function importPdf(input: {
 
   let bytes: Buffer
   try {
-    bytes = await readFile(absolute)
+    bytes = input.verifiedBytes ? Buffer.from(input.verifiedBytes) : await readFile(absolute)
   } catch (error) {
     return {
       receipt: { ...base, decision: 'error', detail: errorMessage(error) },
@@ -84,6 +101,23 @@ export async function importPdf(input: {
     existing.method === method &&
     existing.assemblyRevision === ASSEMBLY_REVISION
   ) {
+    const title = input.approvedTitle?.trim() ?? existing.title
+    if (input.approvedTitle !== undefined || input.approvedCitation !== undefined) {
+      const markdown = await readFile(existing.markdownPath, 'utf8')
+      const parsed = parseFrontmatter(markdown)
+      if (!parsed) throw new Error('The existing study frontmatter could not be read.')
+      const citationMatches = input.approvedCitation === undefined || sameCitation(parsed.data.citation, input.approvedCitation)
+      if (title !== existing.title || title !== parsed.data.title || !citationMatches) {
+        const data = { ...parsed.data, title, ...(input.approvedCitation ? { citation: input.approvedCitation } : {}) }
+        const yaml = stringify(data, { lineWidth: 0, sortMapEntries: true }).trimEnd()
+        await writeText(existing.markdownPath, `---\n${yaml}\n---\n${parsed.body}`)
+        const document = { ...existing, title, updatedAt: input.now }
+        return {
+          receipt: { ...base, id: existing.id, sha256: sourceSha, title, decision: 'study', detail: 'Updated approved study metadata.' },
+          document, failure: null, wrote: true,
+        }
+      }
+    }
     return {
       receipt: {
         ...base,
@@ -102,8 +136,17 @@ export async function importPdf(input: {
   let info: { title: string | null; pages: number; encrypted: boolean }
   let xhtml: string
   try {
-    info = input.info ? await input.info(absolute) : await readPdfInfo(absolute)
-    xhtml = input.extract ? await input.extract(absolute) : await extractBbox(absolute)
+    const [rawInfo, rawBbox] = await Promise.all([
+      runWithInput('pdfinfo', ['-'], bytes),
+      runWithInput('pdftotext', ['-bbox-layout', '-enc', 'UTF-8', '-', '-'], bytes),
+    ])
+    info = {
+      title: titleFromPdfInfo(rawInfo),
+      pages: Number(/^Pages:[ \t]+(\d+)/m.exec(rawInfo)?.[1] ?? '0'),
+      encrypted: /^Encrypted:[ \t]+yes/m.test(rawInfo),
+    }
+    xhtml = rawBbox
+    if (!info.pages || parseBbox(xhtml).length !== info.pages) throw new Error('Unable to screen every page of this PDF.')
   } catch (error) {
     const failure: FailureRecord = {
       id: existing?.id ?? slugFor(absolute, input.relativeTo, input.manifest),
@@ -171,12 +214,25 @@ export async function importPdf(input: {
     }
   }
 
-  const figureDir = await mkdtemp(path.join(tmpdir(), 'hypothesis-layout-'))
+  const directory = await mkdtemp(path.join(tmpdir(), 'hypothesis-approved-'))
+  const snapshot = path.join(directory, 'source.pdf')
+  const figureDir = path.join(directory, 'figures')
   let layout: LayoutDocument
   try {
-    layout = input.layout ? await input.layout(absolute, figureDir) : await runLayout(input.root, absolute, figureDir)
+    await writeFile(snapshot, bytes, { mode: 0o600, flag: 'wx' })
+    await mkdir(figureDir, { mode: 0o700 })
+    // Injection hooks operate only on the already screened immutable snapshot.
+    if (input.info || input.extract) {
+      const injectedInfo = input.info ? await input.info(snapshot) : await readPdfInfo(snapshot)
+      const injectedXhtml = input.extract ? await input.extract(snapshot) : await extractBbox(snapshot)
+      const injectedText = parseBbox(injectedXhtml).map((page) => page.words.map((word) => word.text).join(' ')).join('\n')
+      if (classifyExtract(injectedText, info.pages, clinicalFindings([injectedInfo.title, injectedText].filter(Boolean).join('\n'))) !== 'study') {
+        throw new Error('The PDF failed the extraction gate.')
+      }
+    }
+    layout = input.layout ? await input.layout(snapshot, figureDir) : await runLayout(input.root, snapshot, figureDir)
   } catch (error) {
-    await rm(figureDir, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true })
     const failure: FailureRecord = {
       id,
       pdfPath: absolute,
@@ -192,6 +248,7 @@ export async function importPdf(input: {
     }
   }
 
+  try {
   const assembled = renderLayout(layout, poppler.length || info.pages)
   const dropped: string[] = []
   const pages = assembled.map((page) => {
@@ -201,7 +258,7 @@ export async function importPdf(input: {
     return { number: page.number, text: kept.text }
   })
   const fileName = path.basename(absolute)
-  const title = studyTitle({ layout, pdfTitle: info.title, pages, fileName })
+  const title = input.approvedTitle?.trim() ?? studyTitle({ layout, pdfTitle: info.title, pages, fileName })
   let previous: Record<string, unknown> | undefined
   const markdownPath = path.join(referencesDir(input.root), `${id}.md`)
   if (existing) {
@@ -224,11 +281,11 @@ export async function importPdf(input: {
     poppler: toolchain.pdftotext,
     layout: layout.version,
     previous,
+    approvedCitation: input.approvedCitation,
     now: input.now,
   })
   await writeText(markdownPath, built.markdown)
   await copyFigures(layout, figureDir, path.join(referencesDir(input.root), id, 'figures'))
-  await rm(figureDir, { recursive: true, force: true })
   const document: ManifestDocument = {
     id,
     pdfPath: absolute,
@@ -254,6 +311,38 @@ export async function importPdf(input: {
     failure: null,
     wrote: true,
   }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
+export function validateCitation(value: ApprovedCitation): ApprovedCitation {
+  const invalid = () => new Error('The approved citation could not pass validation.')
+  if (!value || typeof value !== 'object' || typeof value.url !== 'string') throw invalid()
+  const url = value.url.trim()
+  let parsed: URL
+  try { parsed = new URL(url) } catch { throw invalid() }
+  if (url.length > 2048 || !['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw invalid()
+  const check = (field: unknown, max: number): string | undefined => {
+    if (field === undefined) return undefined
+    if (typeof field !== 'string' || field.length > max || /[\x00-\x1f\x7f]/.test(field)) throw invalid()
+    const trimmed = field.trim()
+    if (!trimmed || clinicalFindings(trimmed).length) throw invalid()
+    let decoded = trimmed
+    try { decoded = decodeURIComponent(trimmed) } catch { /* A literal percent is valid metadata. */ }
+    if (clinicalFindings(decoded).length) throw invalid()
+    return trimmed
+  }
+  check(url, 2048)
+  const source = check(value.source, 200)
+  const publishedAt = check(value.publishedAt, 100)
+  return { url, ...(source ? { source } : {}), ...(publishedAt ? { publishedAt } : {}) }
+}
+
+function sameCitation(previous: unknown, next: ApprovedCitation): boolean {
+  if (!previous || typeof previous !== 'object') return false
+  const record = previous as Record<string, unknown>
+  return record.url === next.url && record.source === next.source && record.publishedAt === next.publishedAt
 }
 
 function slugFor(absolute: string, relativeTo: string | undefined, manifest: Manifest): string {

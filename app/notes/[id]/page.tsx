@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { DocsBody, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page'
 import { LinkedText } from '@/components/linked-text'
 import { Connections } from '@/components/connections'
 import { todoUrl } from '@/src/core/links'
@@ -9,6 +8,9 @@ import { toString } from 'mdast-util-to-string'
 import { NoteWorkspace } from '@/components/note-workspace'
 import { Icon } from '@/components/icon'
 import { notebook, targets } from '@/lib/notebook'
+import { hypothesisRoot } from '@/src/core/paths'
+import { loadManifest } from '@/src/core/store'
+import { isUnpagedSource } from '@/src/core/source-text'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,13 +26,15 @@ export default async function NotePage({
   const note = notes.find((n) => n.id === id)
   if (!note) notFound()
   const edit = (await searchParams).edit === '1'
+  const manifest = await loadManifest(hypothesisRoot())
+  const unpagedReferences = note.highlights.filter(highlight => isUnpagedSource(manifest.documents[highlight.referenceId]?.method)).map(highlight => highlight.referenceId)
   const outline = edit
     ? []
     : fromMarkdown(note.body).children.flatMap((node) =>
         node.type === 'heading' ? [{ title: toString(node), url: '#section-' + node.position?.start.line }] : [],
       )
   return (
-    <DocsPage full footer={{ enabled: !edit }} breadcrumb={{ enabled: false }}>
+    <div>
       <div className="wrap notebook-content has-details">
         <div className="between note-tools">
           <Link className="action" href="/notes">
@@ -42,24 +46,25 @@ export default async function NotePage({
             </Link>
           )}
         </div>
-        <DocsTitle>{edit ? 'Edit note' : note.title}</DocsTitle>
+        <h1>{edit ? 'Edit note' : note.title}</h1>
         <NoteWorkspace
           key={note.revision + String(edit)}
           note={note}
           edit={edit}
           outline={outline}
           targets={(await targets()).filter((t) => t.href !== '/notes/' + id)}
+          unpagedReferences={unpagedReferences}
           connections={<Connections href={'/notes/' + id} compact />}
         >
           {!edit && (
-            <DocsBody>
+            <div className="prose">
               <LinkedText body={note.body} />
               {!note.body && (
                 <Link className="action" href={'/notes/' + id + '?edit=1'}>
                   Add your thoughts <Icon name="right" />
                 </Link>
               )}
-            </DocsBody>
+            </div>
           )}
           {note.highlights.map((highlight, i) => (
             <aside className="margin-note source-note" key={i} id={'quote-' + i}>
@@ -83,12 +88,12 @@ export default async function NotePage({
                   highlight.page
                 }
               >
-                {highlight.title} · Page {highlight.page} <Icon name="right" />
+                {highlight.title} · {unpagedReferences.includes(highlight.referenceId) ? 'Document' : `Page ${highlight.page}`} <Icon name="right" />
               </Link>
             </aside>
           ))}
         </NoteWorkspace>
       </div>
-    </DocsPage>
+    </div>
   )
 }

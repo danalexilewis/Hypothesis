@@ -7,6 +7,8 @@ import { hypothesisRoot } from './core/paths'
 import { enableWatchTimer, installWatch, readRegistry, runWatch, watchStatus } from './core/watch'
 import { startMcp } from './mcp'
 import { startProxy } from './prefix-proxy'
+import { doctor, formatDoctor } from './core/doctor'
+import { setup } from './core/setup'
 
 const exec = promisify(execFile)
 
@@ -15,6 +17,8 @@ hypothesis index
 hypothesis search <query>
 hypothesis repair
 hypothesis status
+hypothesis doctor
+hypothesis setup
 hypothesis watch [run|status|install]
 hypothesis serve [--dev] [--publish]
 
@@ -25,6 +29,16 @@ async function main() {
   const [command, ...args] = process.argv.slice(2)
   const root = hypothesisRoot()
   const client = hypothesisClient(root)
+  if (command === 'doctor') {
+    const checks = await doctor(root)
+    console.log(args.includes('--json') ? JSON.stringify(checks, null, 2) : formatDoctor(checks))
+    if (checks.some(check => check.state === 'missing' || check.state === 'broken')) process.exitCode = 1
+    return
+  }
+  if (command === 'setup') {
+    await setup(root)
+    return
+  }
   if (command === 'ingest') {
     const target = args[0]
     if (!target) throw new Error('Give hypothesis ingest a PDF or a folder.')
@@ -99,6 +113,8 @@ async function watch(root: string, sub: string | undefined) {
 }
 
 async function serve(root: string, dev: boolean, shouldPublish: boolean) {
+  const warnings = (await doctor(root)).filter(check => check.state === 'missing' || check.state === 'broken')
+  if (warnings.length) console.warn(`Hypothesis readiness warnings:\n${formatDoctor(warnings)}`)
   const nextPort = Number(process.env.HYPOTHESIS_NEXT_PORT ?? 3311)
   const proxyPort = Number(process.env.HYPOTHESIS_PROXY_PORT ?? 3310)
   const mcpPort = Number(process.env.HYPOTHESIS_MCP_PORT ?? 8787)
@@ -122,8 +138,20 @@ async function serve(root: string, dev: boolean, shouldPublish: boolean) {
   }
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
-  await startMcp(root, mcpPort)
-  await startProxy({ listen: proxyPort, nextPort, mcpPort, prefix })
+  let mcpReady = false
+  try {
+    try {
+      await startMcp(root, mcpPort)
+      mcpReady = true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+      console.warn(`MCP is unavailable: port ${mcpPort} is already in use. The library remains available.`)
+    }
+    await startProxy({ listen: proxyPort, nextPort, mcpPort: mcpReady ? mcpPort : undefined, prefix })
+  } catch (error) {
+    child.kill('SIGTERM')
+    throw error
+  }
   const local = `http://127.0.0.1:${proxyPort}${prefix}`
   try {
     await waitFor(`${local}/api/status`)

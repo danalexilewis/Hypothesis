@@ -1,27 +1,30 @@
 'use client'
 
-import { RootProvider } from 'fumadocs-ui/provider/next'
-import { usePathname } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '/hypothesis'
+type Theme = 'system' | 'light' | 'dark'
+const ThemeContext = createContext<{ theme: Theme; setTheme: (value: Theme) => void }>({ theme: 'system', setTheme: () => {} })
+
+export function useTheme() { return useContext(ThemeContext) }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const path = usePathname()
-  const notes = path === '/notes' || path.startsWith('/notes/')
-  return (
-    <RootProvider
-      search={{
-        options: { api: base + (notes ? '/api/notebook-search' : '/api/docs-search') },
-        hotKey: [
-          {
-            display: 'Ctrl / ⌘ ⇧ K',
-            key: (event) => (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'k',
-          },
-        ],
-      }}
-    >
-      {children}
-    </RootProvider>
-  )
+  const [theme, setThemeState] = useState<Theme>('system')
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('hypothesis-theme')
+      if (stored === 'light' || stored === 'dark' || stored === 'system') setThemeState(stored)
+    } catch { /* System appearance remains available without storage. */ }
+  }, [])
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && media.matches))
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
+  function setTheme(value: Theme) {
+    setThemeState(value)
+    try { localStorage.setItem('hypothesis-theme', value) } catch { /* Keep the choice for this session. */ }
+  }
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>
 }

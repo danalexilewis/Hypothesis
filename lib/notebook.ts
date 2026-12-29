@@ -1,5 +1,4 @@
 import { cache } from 'react'
-import type { Root, Folder } from 'fumadocs-core/page-tree'
 import { listNotes } from '@/src/core/notes'
 import { graphPath, hypothesisRoot, readJson } from '@/src/core/paths'
 import { loadManifest } from '@/src/core/store'
@@ -13,17 +12,7 @@ export const notebook = cache(async () => {
     { title: 'Notes', notes: notes.filter((n) => !n.highlights.length) },
     { title: 'With quotes', notes: notes.filter((n) => n.highlights.length) },
   ].filter((group) => group.notes.length)
-  const folders: Folder[] = groups.map((group) => ({
-    type: 'folder',
-    name: group.title,
-    defaultOpen: true,
-    children: group.notes.map((n) => ({ type: 'page', name: n.title, url: '/notes/' + n.id })),
-  }))
-  const tree: Root = {
-    name: 'Notebook',
-    children: [{ type: 'page', name: 'All notes', url: '/notes' }, ...folders],
-  }
-  return { notes, groups, tree }
+  return { notes, groups }
 })
 
 export const targets = cache(async () => {

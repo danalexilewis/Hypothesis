@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { withLibraryMutation } from './library-mutation'
 import { existsSync } from 'node:fs'
 import { RECOGNIZER_VERSION } from './gate'
 import { importPdf, listPdfs } from './import'
@@ -18,6 +19,10 @@ import {
 import type { FailureRecord, IndexStatus, Receipt } from './types'
 
 export async function ingestPath(root: string, target: string, now = new Date().toISOString()): Promise<Receipt[]> {
+  return withLibraryMutation(root, () => ingestPathLocked(root, target, now))
+}
+
+async function ingestPathLocked(root: string, target: string, now: string): Promise<Receipt[]> {
   const manifest = await loadManifest(root)
   const failures = await loadFailures(root)
   const { root: scanRoot, files } = await listPdfs(target)
@@ -69,14 +74,34 @@ function upsertFailure(failures: FailureRecord[], failure: FailureRecord): void 
   else failures.push(failure)
 }
 
-let reindexLock: Promise<IndexStatus> | null = null
+// QMD uses one configured index per process. Serialize different roots, while
+// coalescing callers for the same root into the same in-flight rebuild.
+const reindexes = new Map<string, Promise<IndexStatus>>()
+let reindexTail: Promise<void> = Promise.resolve()
 
 export async function reindex(root: string, reason: IndexStatus['reason'], now = new Date().toISOString()): Promise<IndexStatus> {
-  if (reindexLock) return reindexLock
-  reindexLock = reindexInner(root, reason, now).finally(() => {
-    reindexLock = null
+  const key = path.resolve(root)
+  const existing = reindexes.get(key)
+  if (existing) return existing
+  const pending = reindexTail.then(() => reindexStable(key, reason, now)).finally(() => {
+    if (reindexes.get(key) === pending) reindexes.delete(key)
   })
-  return reindexLock
+  reindexes.set(key, pending)
+  reindexTail = pending.then(() => undefined, () => undefined)
+  return pending
+}
+
+async function reindexStable(root: string, reason: IndexStatus['reason'], now: string): Promise<IndexStatus> {
+  let result: IndexStatus | undefined
+  // If content changes during an update, retry rather than describing the old
+  // snapshot as current. Bound retries so active editing cannot stall forever.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    result = await reindexInner(root, reason, now)
+    if (!result.ok || result.fingerprint === await fingerprintContent(root)) return result
+  }
+  const stale: IndexStatus = { ...result!, ok: false, detail: 'The library changed while search was updating. Try the search again.' }
+  await saveIndexStatus(root, stale)
+  return stale
 }
 
 async function reindexInner(root: string, reason: IndexStatus['reason'], now: string): Promise<IndexStatus> {

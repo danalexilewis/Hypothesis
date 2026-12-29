@@ -13,7 +13,7 @@ The public app, CLI, environment prefix, default URL path and qmd index now use 
 
 The app composes the PDF and qmd services in `src/handlers.ts`. Both use the existing typed contract and local files. The PDF service owns ingest, receipts and repair. The qmd service owns status, search and reindexing. Only read operations appear in the MCP contract.
 
-A future Strata client can use these boundaries while keeping the import gate and index on the computer that owns the files. The Electron app runs Next and a read-only MCP service locally. It needs no developer workspace or separate network services.
+Strata is a development tool for describing and checking the app, not a client or a dependency required to run it. The Electron app runs Next and a read-only MCP service locally. The current source layout still needs an assessment against Strata's app and Electron conventions; preserve the import gate and local index when making those changes.
 
 ## Verification
 

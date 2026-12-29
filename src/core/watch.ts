@@ -4,12 +4,14 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { sha256, writeJson } from './paths'
+import { clinicalFindings } from './gate'
 
 const exec = promisify(execFile)
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 const CALENDAR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 const PUBMED_HOST = 'eutils.ncbi.nlm.nih.gov'
+const EUROPE_PMC_HOST = 'www.ebi.ac.uk'
 const REDIRECT = new Set([301, 302, 303, 307, 308])
 const MAX_BODY = 5_000_000
 
@@ -40,7 +42,15 @@ export interface PubmedSearch {
   enabled: boolean
 }
 
-export type Search = FeedSearch | PubmedSearch
+export interface EuropePmcSearch {
+  id: string
+  kind: 'europepmc'
+  query: string
+  retmax: number
+  enabled: boolean
+}
+
+export type Search = FeedSearch | PubmedSearch | EuropePmcSearch
 
 export interface Registry {
   schedule: Schedule
@@ -53,6 +63,8 @@ export interface StagedItem {
   url: string
   publishedAt: string | null
   summary: string
+  abstract?: string | null
+  source?: string
 }
 
 export interface SearchReport {
@@ -138,7 +150,24 @@ export async function readLatestRun(root: string): Promise<{
       const file = JSON.parse(
         await readFile(path.join(ingestionDir(root), pointer.dir, search.id, 'items.json'), 'utf8'),
       ) as { items?: StagedItem[] }
-      items = Array.isArray(file.items) ? file.items : []
+      items = Array.isArray(file.items) ? file.items.flatMap((item) => {
+        if (typeof item?.url !== 'string') return []
+        if (/^magnet:/i.test(item.url)) {
+          const safe = sanitizeTorrentFinding(item)
+          return safe ? [safe] : []
+        }
+        if (!safeFeedUrl(item.url)) return []
+        const safe = {
+          id: typeof item.id === 'string' ? item.id : '',
+          title: typeof item.title === 'string' ? item.title : '',
+          url: item.url,
+          publishedAt: typeof item.publishedAt === 'string' ? item.publishedAt : null,
+          summary: typeof item.summary === 'string' ? item.summary : '',
+          abstract: typeof item.abstract === 'string' ? item.abstract : null,
+          source: typeof item.source === 'string' ? item.source : undefined,
+        }
+        return safe.title && !clinicalFindings([safe.id, decodeForGate(safe.title), decodeForGate(safe.url), safe.summary, safe.publishedAt ?? '', safe.abstract ?? '', safe.source ?? ''].join('\n')).length ? [safe] : []
+      }) : []
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
@@ -178,6 +207,9 @@ export function assertAllowed(url: string, allow: readonly string[]): void {
     throw new Error(`${url} is not a URL.`)
   }
   if (parsed.protocol !== 'https:') throw new Error(`${parsed.hostname} was not fetched because the URL is not https.`)
+  if (parsed.username || parsed.password || [...parsed.searchParams.keys()].some(key => /^(?:passkey|token|auth|authorization|apikey|api_key|password|secret|credential|key)$/i.test(key))) {
+    throw new Error('Feed addresses containing credentials or access tokens cannot be saved.')
+  }
   const host = parsed.hostname.toLowerCase()
   if (!allow.some((entry) => entry.toLowerCase() === host)) {
     throw new Error(`${host} is not on the allow list.`)
@@ -208,9 +240,22 @@ export async function getAllowed(
       continue
     }
     if (!response.ok) throw new Error(`${current} returned ${response.status}.`)
-    const bytes = await response.arrayBuffer()
-    if (bytes.byteLength > MAX_BODY) throw new Error(`${current} is larger than 5 MB.`)
-    return new TextDecoder('utf-8').decode(bytes)
+    const length = response.headers.get('content-length')
+    if (length && /^\d+$/.test(length) && Number(length) > MAX_BODY) throw new Error(`${current} is larger than 5 MB.`)
+    if (!response.body) return ''
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let size = 0
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > MAX_BODY) { await reader.cancel(); throw new Error(`${current} is larger than 5 MB.`) }
+        chunks.push(value)
+      }
+    } finally { reader.releaseLock() }
+    return new TextDecoder('utf-8').decode(Buffer.concat(chunks))
   }
   throw new Error(`${url} redirected too many times.`)
 }
@@ -221,12 +266,12 @@ export function parseFeed(xml: string): FeedCandidate[] {
   for (const match of xml.matchAll(pattern)) {
     const block = match[2]
     const title = textOf(block, ['title'])
-    const url = linkOf(block)
+    const url = magnetLinkOf(block) || linkOf(block)
     if (!title && !url) continue
     const published = textOf(block, ['pubDate', 'published', 'updated', 'date'])
     const parsed = published ? Date.parse(published) : Number.NaN
     items.push({
-      title: title || url,
+      title: title || (url.toLowerCase().startsWith('magnet:') ? 'Torrent finding' : url),
       url,
       publishedAt: Number.isNaN(parsed) ? null : new Date(parsed).toISOString(),
       summary: clip(strip(textOf(block, ['description', 'summary', 'content']))),
@@ -261,15 +306,20 @@ export function selectFeedItems(
       titleSkipped += 1
       continue
     }
-    const id = sha256(item.url || item.title).slice(0, 16)
+    const isMagnet = /^magnet:/i.test(item.url)
+    const safeUrl = isMagnet ? canonicalMagnet(item.url) : item.url
+    if (safeUrl === null || (!isMagnet && !safeFeedUrl(safeUrl)) || clinicalFindings([decodeForGate(item.title), decodeForGate(item.url)].join('\n')).length) continue
+    const safeTitle = isMagnet ? safeTorrentTitle(item.title) : item.title
+    const id = sha256(safeUrl || safeTitle).slice(0, 16)
     if (seen.has(id)) continue
     seen.add(id)
     staged.push({
       id,
-      title: item.title,
-      url: item.url,
+      title: safeTitle,
+      url: safeUrl,
       publishedAt: item.publishedAt,
-      summary: item.summary,
+      // Feed descriptions may contain tracker passkeys or private URLs.
+      summary: isMagnet ? '' : item.summary,
     })
   }
   return { staged, undated, outsideWindow, titleSkipped }
@@ -309,16 +359,21 @@ export async function runWatch(options: {
 }
 
 export function serviceUnit(root: string): string {
+  const unitValue = (value: string) => {
+    if (/[\r\n]/.test(value)) throw new Error('The service path cannot contain a newline.')
+    return `"${value.replace(/%/g, '%%').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  }
+  const runtimePath = [path.dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(':')
   return `[Unit]
 Description=Hypothesis weekly search
 After=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=${root}
-Environment=HYPOTHESIS_ROOT=${root}
-Environment=PATH=/home/dan/.local/share/mise/installs/node/22.24.0/bin:/home/dan/.local/bin:/usr/bin:/bin
-ExecStart=${path.join(root, 'bin', 'hypothesis')} watch run
+WorkingDirectory=${unitValue(root)}
+Environment=${unitValue(`HYPOTHESIS_ROOT=${root}`)}
+Environment=${unitValue(`PATH=${runtimePath}`)}
+ExecStart=${unitValue(path.join(root, 'bin', 'hypothesis'))} watch run
 TimeoutStartSec=180
 `
 }
@@ -375,7 +430,8 @@ async function runSearch(search: Search, folder: string, now: Date, fetchImpl: t
   await mkdir(dir, { recursive: true })
   try {
     const outcome =
-      search.kind === 'feed' ? await runFeed(search, now, fetchImpl) : await runPubmed(search, fetchImpl)
+      search.kind === 'feed' ? await runFeed(search, now, fetchImpl) : search.kind === 'pubmed' ? await runPubmed(search, fetchImpl) : await runEuropePmc(search, fetchImpl)
+    outcome.staged = outcome.staged.filter((item) => clinicalFindings([decodeForGate(item.title), decodeForGate(item.url), item.summary, item.abstract ?? '', item.source ?? ''].join('\n')).length === 0)
     await writeJson(path.join(dir, 'items.json'), {
       id: search.id,
       kind: search.kind,
@@ -440,6 +496,13 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
     result?: Record<string, unknown>
   }
   const result = summary.result ?? {}
+  // EFetch is the source of abstracts; ESummary contains citation details only.
+  const fetchUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi')
+  fetchUrl.searchParams.set('db', 'pubmed')
+  fetchUrl.searchParams.set('retmode', 'xml')
+  fetchUrl.searchParams.set('id', ids.join(','))
+  let abstracts = new Map<string, string>()
+  try { abstracts = parsePubmedAbstracts(await getAllowed(fetchUrl.toString(), [PUBMED_HOST], fetchImpl)) } catch { /* citation remains useful when EFetch is unavailable */ }
   const staged: StagedItem[] = []
   for (const id of ids) {
     const row = result[id]
@@ -464,9 +527,91 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
       url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
       publishedAt: pubmedInstant(firstString(record.sortpubdate), firstString(record.pubdate)),
       summary: [firstString(record.source), authors, firstString(record.elocationid)].filter(Boolean).join('. '),
+      source: firstString(record.source) || 'PubMed',
+      abstract: abstracts.get(id) ?? null,
     })
   }
   return { staged, undated: 0, outsideWindow: 0, titleSkipped: 0 }
+}
+
+async function runEuropePmc(search: EuropePmcSearch, fetchImpl: typeof fetch) {
+  const url = new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search')
+  // The official sort token is appended to the query expression. Parentheses
+  // preserve the researcher's existing AND/OR grouping.
+  url.searchParams.set('query', `(${search.query}) sort_date:y`)
+  url.searchParams.set('format', 'json')
+  url.searchParams.set('resultType', 'core')
+  url.searchParams.set('pageSize', String(search.retmax))
+  const response = JSON.parse(await getAllowed(url.toString(), [EUROPE_PMC_HOST], fetchImpl)) as {
+    resultList?: { result?: unknown }
+  }
+  const results = Array.isArray(response.resultList?.result) ? response.resultList.result.slice(0, search.retmax) : []
+  const staged: StagedItem[] = []
+  for (const value of results) {
+    if (!value || typeof value !== 'object') continue
+    const row = value as Record<string, unknown>
+    const source = typeof row.source === 'string' ? row.source : ''
+    const id = typeof row.id === 'string' ? row.id : ''
+    if (!/^[A-Z][A-Z0-9]{1,7}$/.test(source) || !/^[A-Za-z0-9._-]{1,80}$/.test(id)) continue
+    const pmid = typeof row.pmid === 'string' && /^\d{1,12}$/.test(row.pmid) ? row.pmid : ''
+    const pmcid = typeof row.pmcid === 'string' && /^PMC\d{1,12}$/i.test(row.pmcid) ? row.pmcid : ''
+    const doi = typeof row.doi === 'string' && /^10\.\d{4,9}\/[A-Za-z0-9._;()/:+-]{1,180}$/.test(row.doi) ? row.doi : ''
+    const canonicalPmcid = pmcid || (source === 'PMC' && /^PMC\d{1,12}$/i.test(id) ? id : '')
+    const canonicalPmid = pmid || (source === 'MED' && /^\d{1,12}$/.test(id) ? id : '')
+    const articleUrl = canonicalPmcid
+      ? `https://pmc.ncbi.nlm.nih.gov/articles/${canonicalPmcid.toUpperCase()}/`
+      : canonicalPmid
+        ? `https://pubmed.ncbi.nlm.nih.gov/${canonicalPmid}/`
+        : doi
+          ? `https://doi.org/${encodeURIComponent(doi)}`
+          : `https://europepmc.org/article/${source}/${encodeURIComponent(id)}`
+    const title = typeof row.title === 'string' ? clipText(decode(row.title.replace(/<[^>]*>/g, '')), 1000) : ''
+    const journalInfo = row.journalInfo && typeof row.journalInfo === 'object' ? row.journalInfo as Record<string, unknown> : null
+    const journalRecord = journalInfo?.journal && typeof journalInfo.journal === 'object' ? journalInfo.journal as Record<string, unknown> : null
+    const journalValue = typeof journalRecord?.title === 'string' ? journalRecord.title : row.journalTitle
+    const journal = typeof journalValue === 'string' ? clipText(journalValue, 300) : ''
+    const authors = typeof row.authorString === 'string' ? clipText(row.authorString, 1000) : ''
+    const abstract = europePmcAbstract(row.abstractText)
+    const date = typeof row.firstPublicationDate === 'string' ? parsePublicationDate(row.firstPublicationDate) : null
+    const summary = [journal, authors, doi ? `doi: ${doi}` : ''].filter(Boolean).join('. ')
+    const retainedText = [title, articleUrl, summary, date ?? '', abstract ?? '', 'Europe PMC'].join('\n')
+    if (!title || clinicalFindings(decodeForGate(retainedText)).length) continue
+    staged.push({
+      id: `${source}:${id}`,
+      title,
+      url: articleUrl,
+      publishedAt: date,
+      summary,
+      abstract,
+      source: 'Europe PMC',
+    })
+  }
+  return { staged, undated: 0, outsideWindow: 0, titleSkipped: 0 }
+}
+
+function clipText(value: string, max: number): string {
+  return value.trim().slice(0, max)
+}
+
+function europePmcAbstract(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  // Europe PMC's core search result supplies abstractText. Preserve labeled/paragraph
+  // structure when represented as HTML, and never synthesize missing abstract text.
+  const normalized = decode(value.slice(0, 50_000)
+    .replace(/<\/?(?:br|p|div|h[1-6]|li)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, ' '))
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return normalized ? normalized.slice(0, 20_000) : null
+}
+
+function parsePublicationDate(value: string): string | null {
+  if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value)) return null
+  const normalized = value.length === 4 ? `${value}-01-01` : value.length === 7 ? `${value}-01` : value
+  const parsed = new Date(`${normalized}T00:00:00.000Z`)
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== normalized ? null : parsed.toISOString()
 }
 
 async function emptyStamp(root: string, base: string): Promise<string> {
@@ -514,7 +659,16 @@ function loadSearch(raw: unknown): Search {
   }
   if (record.kind === 'feed') return loadFeed(record, id, enabled)
   if (record.kind === 'pubmed') return loadPubmed(record, id, enabled)
+  if (record.kind === 'europepmc') return loadEuropePmc(record, id, enabled)
   throw new Error(`Search ${id} has an unknown kind.`)
+}
+
+function loadEuropePmc(record: Record<string, unknown>, id: string, enabled: boolean): EuropePmcSearch {
+  if (typeof record.query !== 'string' || !record.query.trim() || record.query.length > 1000) {
+    throw new Error(`Search ${id} needs a query of 1 to 1000 characters.`)
+  }
+  if (clinicalFindings(decodeForGate(record.query)).length) throw new Error(`Search ${id} query could not be saved.`)
+  return { id, kind: 'europepmc', query: record.query.trim(), retmax: positive(record.retmax, 25, `Search ${id} retmax`, 100), enabled }
 }
 
 function loadFeed(record: Record<string, unknown>, id: string, enabled: boolean): FeedSearch {
@@ -578,6 +732,79 @@ function textOf(block: string, names: string[]): string {
   return ''
 }
 
+/** Decode URI fields before screening, without throwing on ordinary malformed URLs. */
+export function decodeForGate(value: string): string {
+  let current = value
+  for (let i = 0; i < 3; i++) {
+    try { const next = decodeURIComponent(current.replace(/\+/g, ' ')); if (next === current) break; current = next } catch { break }
+  }
+  return current
+}
+
+export function safeFeedUrl(value: string): boolean {
+  if (!value) return true // Existing title-only feed records remain supported.
+  try {
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false
+    // A torrent-file link is not an info hash and can contain private passkeys.
+    if (/\.torrent$/i.test(decodeForGate(url.pathname))) return false
+    for (const key of url.searchParams.keys()) if (/^(?:passkey|token|auth|authorization|apikey|api_key|password|secret|credential|key)$/i.test(key)) return false
+    return true
+  } catch { return false }
+}
+
+export function safeTorrentTitle(title: string): string {
+  return /(?:[a-z][a-z0-9+.-]*:\/\/|magnet:|www\.|\b[^\s]+\.[a-z]{2,}\/|@|[?]|\b(?:passkey|token|apikey|api_key|password|secret|credential)\s*[=:])/i.test(decodeForGate(title)) ? 'Torrent finding' : title
+}
+
+/** Discard all ancillary torrent metadata before it can be retained or displayed. */
+export function sanitizeTorrentFinding(item: StagedItem): StagedItem | null {
+  if (typeof item.title !== 'string' || typeof item.url !== 'string') return null
+  if (clinicalFindings([decodeForGate(item.title), decodeForGate(item.url)].join('\n')).length) return null
+  const url = canonicalMagnet(item.url)
+  if (!url) return null
+  return { id: sha256(url).slice(0, 16), title: safeTorrentTitle(item.title), url, publishedAt: typeof item.publishedAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(item.publishedAt) ? item.publishedAt : null, summary: '' }
+}
+
+/** Retain only a validated v1 info hash. Tracker, name, peer and webseed data are discarded. */
+export function canonicalMagnet(value: string): string | null {
+  if (!/^magnet:\?/i.test(value) || /%(?![\da-f]{2})/i.test(value)) return null
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'magnet:' || url.hash) return null
+    const exact = url.searchParams.getAll('xt')
+    if (exact.length !== 1) return null
+    const match = /^urn:btih:([a-f0-9]{40}|[a-z2-7]{32})$/i.exec(exact[0])
+    if (!match) return null
+    let hash = match[1].toLowerCase()
+    if (hash.length === 32) {
+      const alphabet = 'abcdefghijklmnopqrstuvwxyz234567'
+      let bits = 0, buffer = 0
+      const bytes: number[] = []
+      for (const char of hash) {
+        buffer = (buffer << 5) | alphabet.indexOf(char); bits += 5
+        if (bits >= 8) { bits -= 8; bytes.push((buffer >>> bits) & 255); buffer &= (1 << bits) - 1 }
+      }
+      hash = Buffer.from(bytes).toString('hex')
+    }
+    return `magnet:?xt=urn:btih:${hash}`
+  } catch { return null }
+}
+
+function magnetLinkOf(block: string): string {
+  // RSS enclosure URLs and Atom links can carry the magnet independently of the page link.
+  for (const name of ['link', 'guid']) {
+    const direct = textOf(block, [name])
+    if (/^magnet:/i.test(direct)) return direct
+  }
+  for (const tag of block.matchAll(/<(?:[\w-]+:)?(?:enclosure|link)\b([^>]*)\/?>/gi)) {
+    const attrs = tag[1]
+    const value = /(?:^|\s)(?:url|href)\s*=\s*"([^"]*)"/i.exec(attrs)?.[1] ?? /(?:^|\s)(?:url|href)\s*=\s*'([^']*)'/i.exec(attrs)?.[1]
+    if (value && /^magnet:/i.test(decode(value))) return decode(value)
+  }
+  return ''
+}
+
 function linkOf(block: string): string {
   const text = textOf(block, ['link'])
   if (text && !text.startsWith('<')) return text
@@ -594,10 +821,14 @@ function linkOf(block: string): string {
 }
 
 function decode(value: string): string {
+  const character = (digits: string, radix: number) => {
+    const code = Number.parseInt(digits, radix)
+    return Number.isInteger(code) && code >= 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd'
+  }
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#(\d+);/g, (_, digits: string) => String.fromCodePoint(Number(digits)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, digits: string) => String.fromCodePoint(parseInt(digits, 16)))
+    .replace(/&#(\d+);/g, (_, digits: string) => character(digits, 10))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, digits: string) => character(digits, 16))
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -634,4 +865,21 @@ function firstString(...values: unknown[]): string {
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
   return ''
+}
+
+/** Parse only abstracts explicitly supplied by PubMed EFetch. */
+export function parsePubmedAbstracts(xml: string): Map<string, string> {
+  const result = new Map<string, string>()
+  for (const article of xml.matchAll(/<PubmedArticle\b[^>]*>([\s\S]*?)<\/PubmedArticle>/gi)) {
+    const id = /<PMID\b[^>]*>(\d+)<\/PMID>/i.exec(article[1])?.[1]
+    const section = /<Abstract\b[^>]*>([\s\S]*?)<\/Abstract>/i.exec(article[1])?.[1]
+    if (!id || !section) continue
+    const paragraphs = [...section.matchAll(/<AbstractText\b([^>]*)>([\s\S]*?)<\/AbstractText>/gi)].map((match) => {
+      const label = /\bLabel="([^"]+)"/i.exec(match[1])?.[1]
+      const value = strip(match[2])
+      return value ? `${label ? `${decode(label)}: ` : ''}${value}` : ''
+    }).filter(Boolean)
+    if (paragraphs.length) result.set(id, paragraphs.join('\n\n'))
+  }
+  return result
 }

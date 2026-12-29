@@ -4,9 +4,11 @@ import type { LocalHandlers } from '@eddy-works/never-rest/local'
 import { err, ok } from 'neverthrow'
 import type { contract } from '../contract'
 import { ensureIndex, reindex } from '../core/library'
-import { listProjectSlugs, loadFailures, loadManifest } from '../core/store'
+import { fingerprintContent, listProjectSlugs, loadFailures, loadIndexStatus, loadManifest } from '../core/store'
 import { readNote } from '../core/notes'
 import { qmdAvailable, qmdSearch } from '../core/qmd'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 
 type Actions = Pick<LocalHandlers<typeof contract, undefined>, 'status' | 'search' | 'reindex'>
 
@@ -16,14 +18,18 @@ export function qmdService(root: string) {
       const manifest = await loadManifest(root)
       const failures = await loadFailures(root)
       const projects = await listProjectSlugs(root)
-      const index = await ensureIndex(root)
+      const index = await loadIndexStatus(root)
+      const state = process.env.HYPOTHESIS_STATE_DIR
+      const filesReady = !!state && existsSync(path.join(state, 'cache/qmd/hypothesis.sqlite')) &&
+        existsSync(path.join(state, 'config/hypothesis.yml'))
+      const fresh = index.ok && index.fingerprint === await fingerprintContent(root) && filesReady && await qmdAvailable()
       return ok({
         references: Object.keys(manifest.documents).length,
         projects: projects.length,
         failures: failures.length,
-        lastIndexedAt: index.status.lastIndexedAt,
-        indexOk: index.status.ok,
-        indexDetail: index.status.detail,
+        lastIndexedAt: index.lastIndexedAt,
+        indexOk: fresh,
+        indexDetail: fresh ? index.detail : (index.detail ?? (state ? 'Index is missing, stale or unavailable. Run hypothesis index.' : 'Index health cannot be confirmed in this environment. Run hypothesis doctor.')),
         qmdCli: 'qmd --index hypothesis search "<query>" --json',
       })
     },

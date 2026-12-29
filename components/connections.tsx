@@ -7,12 +7,13 @@ import { TaskControl } from './todo-list'
 import { LinkedText } from './linked-text'
 import { Icon } from './icon'
 
-export async function Connections({ href, compact = false }: { href: string; compact?: boolean }) {
+export async function Connections({ href, compact = false, sourceSha256 }: { href: string; compact?: boolean; sourceSha256?: string }) {
   const [{ notes }, todos] = await Promise.all([notebook(), listTodos(hypothesisRoot())])
   const related = notes.filter(
     (n) =>
       '/notes/' + n.id !== href &&
-      (n.highlights.some((h) => '/references/' + h.referenceId === href) || pointsTo(links(n.body), href)),
+      (n.highlights.some((h) => '/references/' + h.referenceId === href) ||
+        n.citations?.works.some(work => work.sourceSha256 === sourceSha256) || pointsTo(links(n.body), href)),
   )
   const tasks = todos.filter((t) => !t.done && pointsTo(links(t.body), href))
   if (compact)

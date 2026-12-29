@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { links, wordCount, type Target } from '@/src/core/links'
 import type { Note } from '@/src/core/notes'
 import { CreateEntry } from './create-entry'
+import { SaveMarkdownCopy } from './markdown-copy'
 import { Icon } from './icon'
 
 export function NoteWorkspace({
@@ -24,19 +25,22 @@ export function NoteWorkspace({
   unpagedReferences?: string[]
 }) {
   const [body, setBody] = useState(note?.body ?? '')
+  const [cited, setCited] = useState(() => note?.citations?.works.map(w => w.sourceSha256) ?? [])
   const { count, items } = useMemo(() => ({ count: wordCount(body), items: links(body) }), [body])
   const citations = note?.highlights ?? []
   const papers = new Set(citations.map((h) => '/references/' + h.referenceId))
-  const related = targets.filter((t) => items.has(t.href) || papers.has(t.href))
+  const related = targets.filter((t) => items.has(t.href) || papers.has(t.href) || (t.sourceSha256 && cited.includes(t.sourceSha256)))
   const mentioned = related.filter((t) => t.kind === 'Citation')
   const linked = related.filter((t) => t.kind !== 'Citation')
   return (
     <div className="note-workspace">
       <div className="note-column">
-        {edit && <CreateEntry kind="note" note={note} targets={targets} onChange={setBody} />}
+        {note?.citationProblem && <p role="alert" className="banner">One or more citation links changed or lost their details. Check the original draft before relying on them.</p>}
+        {edit && <CreateEntry kind="note" note={note} targets={targets} onChange={setBody} onCited={setCited} />}
         {children}
       </div>
       <aside aria-label="Note details" className="note-details">
+        <div id="evidence-slot" />
         <section>
           <h2>Note details</h2>
           <dl>
@@ -59,6 +63,7 @@ export function NoteWorkspace({
             )}
           </dl>
         </section>
+        <SaveMarkdownCopy note={note} edit={edit} />
         {outline.length > 0 && (
           <section>
             <h2>On this page</h2>

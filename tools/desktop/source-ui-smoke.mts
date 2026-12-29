@@ -9,12 +9,21 @@ import { extractDocx } from '../../src/core/docx'
 import assert from 'node:assert/strict'
 import { loadManifest } from '../../src/core/store'
 import { listNotes } from '../../src/core/notes'
+import { privateHighlights } from '../../src/core/highlights'
 
 const require = createRequire(import.meta.url)
 const home = await mkdtemp(path.join(tmpdir(), 'hypothesis-source-ui-'))
 const root = path.join(home, 'Hypothesis Library')
 const fixture = path.join(home, 'synthetic.md')
-const body = 'Synthetic local source introduces reproducible methods.\r\nThe later line describes zaffrewood observations for review.\r\n\r\nA second complete paragraph supports review.\r\n'
+const repeated = 'We interviewed each pupil seven days after the visit.'
+const body = [
+  '## Summary', repeated, '', '## Methods',
+  'Synthetic local source introduces reproducible methods.\r\nThe later line describes zaffrewood observations for review.',
+  '', repeated + ' We asked them to describe the river without looking at their notes.',
+  '', '## Results', 'Pupils recalled the shape of the river.',
+  ...Array.from({ length: 18 }, (_, i) => '\r\nObservations from visit ' + (i + 1) + ' were recorded in a field journal.'),
+  '', '## Discussion', 'The dates of the interviews matter.', '',
+].join('\r\n')
 const bytes = Buffer.from(body)
 await writeFile(fixture, bytes)
 let app: Awaited<ReturnType<typeof _electron.launch>> | undefined
@@ -65,20 +74,120 @@ try {
   const openedFiles = await app.evaluate(() => (globalThis as any).openedSources as string[])
   assert((await readFile(openedFiles[openedFiles.length - 1])).equals(bytes))
 
+  async function selectText(exact: string, occurrence = 0) {
+    const block = page.locator('.reading [data-offset]').filter({ hasText: exact }).nth(occurrence)
+    await block.scrollIntoViewIfNeeded()
+    return block.evaluate((element, text) => {
+      const walker = window.document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      let node: Node | null
+      while ((node = walker.nextNode())) {
+        const index = node.textContent?.indexOf(text) ?? -1
+        if (index < 0) continue
+        const range = window.document.createRange(); range.setStart(node, index); range.setEnd(node, index + text.length)
+        const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range)
+        window.document.dispatchEvent(new Event('selectionchange'))
+        const rect = range.getClientRects()[0]
+        return { x: rect.left + 5, y: rect.top + rect.height / 2 }
+      }
+      throw new Error('Quote text not found')
+    }, exact)
+  }
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const rightClick = async () => {
+    const { x, y } = await selectText(repeated, 1)
+    await page.mouse.click(x, y, { button: 'right' })
+    await page.getByRole('menuitem', { name: /Highlight/ }).waitFor()
+  }
+  await rightClick()
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll')))
+  await page.getByRole('menuitem', { name: /Highlight/ }).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal((await privateHighlights(root)).length, 0)
+  // Capture the test copy without replacing the user's system clipboard.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { (window as any).copiedSelection = text }
+  })
+  await selectText(repeated, 1)
+  await page.keyboard.press('Shift+F10')
+  await page.waitForFunction(() => window.document.activeElement?.textContent === 'Copy')
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => window.document.activeElement?.textContent?.includes('Highlight'))
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(text => (window as any).copiedSelection === text, repeated)
+  assert.equal((await privateHighlights(root)).length, 0)
+  await rightClick()
+  await page.getByRole('menuitem', { name: /Highlight/ }).click()
+  const mark = page.locator('.reading .annotation').filter({ hasText: repeated })
+  await mark.waitFor()
+  assert.equal((await listNotes(root)).length, 0)
+  assert.equal((await privateHighlights(root))[0].start, body.lastIndexOf(repeated))
+  await mark.click()
+  const annotation = page.getByLabel('Private annotation (optional)')
+  await annotation.fill('Compare the interview dates.')
+  await button('Save annotation').click()
+  await page.getByText('Annotation saved.').waitFor()
+  await page.reload()
+  await mark.click()
+  assert.equal(await annotation.inputValue(), 'Compare the interview dates.')
+  const original = await readFile(document.markdownPath)
+  await annotation.fill('Check the timing again.')
+  try {
+    await writeFile(document.markdownPath, Buffer.concat([original, Buffer.from('A separate edit.')]))
+    await button('Save annotation').click()
+    await page.getByRole('alert').filter({ hasText: 'source or selected words changed' }).waitFor()
+    assert.equal(await annotation.inputValue(), 'Check the timing again.')
+    assert.equal((await privateHighlights(root))[0].annotation, 'Compare the interview dates.')
+  } finally {
+    await writeFile(document.markdownPath, original)
+  }
+  await annotation.fill('Discard this change.')
+  await button('Cancel').click()
+  await page.locator('.passage-margin').getByText('Compare the interview dates.').waitFor()
+  for (const passage of ['Pupils recalled the shape of the river.', 'The dates of the interviews matter.']) {
+    await selectText(passage)
+    await page.keyboard.press('Alt+h')
+    await page.locator('.annotation').filter({ hasText: passage }).waitFor()
+  }
+  assert.equal((await privateHighlights(root)).length, 3)
+  assert.equal((await listNotes(root)).length, 0)
+  assert((await readFile(document.sourcePath)).equals(bytes))
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await button('Highlights only').click()
+  await page.locator('.highlights-only').getByText('Compare the interview dates.').waitFor()
+  await button('Read full text').click()
+  const methods = page.locator('.reading [data-offset]').filter({ hasText: 'Synthetic local source introduces' })
+  await page.waitForFunction(() => !!window.document.activeElement?.hasAttribute('data-offset'))
+  await methods.evaluate(paragraph => {
+    const toolbar = window.document.querySelector('.reading-tools')!
+    const bar = window.document.querySelector('.app-topbar')!
+    window.scrollBy(0, paragraph.getBoundingClientRect().top - toolbar.getBoundingClientRect().height - bar.getBoundingClientRect().height - 6)
+  })
+  const toggle = page.getByRole('button', { name: /My highlights/ })
+  await toggle.click()
+  const panel = page.getByRole('complementary', { name: 'My highlights' })
+  await panel.getByText('Compare the interview dates.').waitFor()
+  // Playwright scrolls the sticky toggle into focus. Capture the position
+  // immediately before the first jump, after that scroll has settled.
+  const originalPosition = await methods.evaluate(paragraph => paragraph.getBoundingClientRect().top)
+  await panel.getByRole('button', { name: /Results/ }).click()
+  await panel.getByRole('button', { name: /Discussion/ }).click()
+  await button('Return to reading').click()
+  await page.waitForFunction(position => {
+    const paragraph = window.document.activeElement
+    return !!paragraph?.textContent?.includes('Synthetic local source introduces') &&
+      Math.abs(paragraph.getBoundingClientRect().top - position) < 2
+  }, originalPosition)
+  await panel.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 390, height: 740 })
+  await toggle.press('Enter')
+  await panel.getByRole('button', { name: /Discussion/ }).press('Enter')
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => window.document.activeElement?.textContent === 'The dates of the interviews matter.')
+  await button('Return to reading').press('Enter')
+  await page.setViewportSize({ width: 1220, height: 880 })
   const exact = 'zaffrewood observations'
-  await page.locator('.reading [data-offset]').filter({ hasText: exact }).first().evaluate((element, text) => {
-    const walker = window.document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-    let node: Node | null
-    while ((node = walker.nextNode())) {
-      const index = node.textContent?.indexOf(text) ?? -1
-      if (index < 0) continue
-      const range = window.document.createRange(); range.setStart(node, index); range.setEnd(node, index + text.length)
-      const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range)
-      window.document.dispatchEvent(new Event('selectionchange'))
-      return
-    }
-    throw new Error('Quote text not found')
-  }, exact)
+  await selectText(exact)
   await page.getByRole('button', { name: 'Save to notebook' }).click()
   await page.getByText(/Saved in/).waitFor()
   const notes = await listNotes(root)

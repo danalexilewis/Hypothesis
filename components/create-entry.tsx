@@ -22,11 +22,13 @@ export function CreateEntry({
   kind,
   targets = [],
   onChange,
+  onCited,
   note: current,
 }: {
   kind: 'note' | 'project'
   targets?: Target[]
   onChange?: (body: string) => void
+  onCited?: (sources: string[]) => void
   note?: Note
 }) {
   const router = useRouter()
@@ -47,12 +49,17 @@ export function CreateEntry({
     event.preventDefault()
     if (busy) return
     const form = new FormData(event.currentTarget)
+    if (form.has('attaching')) {
+      setMessage('Wait for the citation to finish saving, then save the note.')
+      return
+    }
     const title = String(form.get('title') ?? '').trim()
     if (note && !form.has('body')) {
       setMessage('The editor is still opening. Please wait and try again. If it does not open, reload this page.')
       return
     }
     const body = String(form.get('body') ?? '')
+    const citations = form.has('citations') ? JSON.parse(String(form.get('citations'))) : undefined
     const edit = current ? { id: current.id, revision: current.revision } : undefined
     if (!title || (note && !current?.highlights.length && !body.trim())) {
       setMessage(note ? 'Enter a title and some text for your note.' : 'Enter a project title.')
@@ -65,7 +72,7 @@ export function CreateEntry({
       const response = await fetch(base + '/api/' + segment, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(note ? { title, body, edit } : { title }),
+        body: JSON.stringify(note ? { title, body, edit, citations } : { title }),
       })
       const payload = await response.json()
       const id = note ? payload.id : payload.slug
@@ -102,7 +109,7 @@ export function CreateEntry({
           placeholder={note ? 'e.g. Questions for journal club' : 'e.g. Literature review'}
         />
       </label>
-      {note && <VisualEditor targets={targets} initial={current?.body} onChange={onChange!} />}
+      {note && <VisualEditor targets={targets} initial={current?.body} initialCitations={current?.citations} onChange={onChange!} onCited={onCited} />}
       {message && <p role="alert">{message}</p>}
       {note && busy && <p role="status">Saving note…</p>}
       {!note && (

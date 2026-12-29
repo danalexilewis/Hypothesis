@@ -31,7 +31,7 @@ function safe(value: string): boolean {
 function titleValid(title: string): boolean {
   return !!title.trim() && title.length <= 1000 && !/[\x00-\x1f\x7f]/.test(title) && safe(title)
 }
-function decode(bytes: Buffer): string {
+export function decodeSourceText(bytes: Buffer): string {
   if (!bytes.length || bytes.length > MAX_TEXT_BYTES) throw new Error('invalid')
   const body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
   if (!body.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body) || !safe(body)) throw new Error('invalid')
@@ -67,7 +67,7 @@ export class TextPreviews {
       const bytes = await readBounded(file, format === 'docx' ? MAX_DOCX_BYTES : MAX_TEXT_BYTES)
       if (!titleValid(title)) return refused
       let body: string
-      try { body = format === 'docx' ? await extractDocx(bytes, safe) : decode(bytes) } catch { return refused }
+      try { body = format === 'docx' ? await extractDocx(bytes, safe) : decodeSourceText(bytes) } catch { return refused }
       const now = Date.now()
       for (const [key, entry] of this.pending) if (entry.expires <= now) this.pending.delete(key)
       if (this.pending.size >= 100) return error
@@ -91,7 +91,7 @@ export class TextPreviews {
       const bytes = await readBounded(entry.path, entry.format === 'docx' ? MAX_DOCX_BYTES : MAX_TEXT_BYTES)
       if (sha256(bytes) !== entry.hash) { this.cancel(token); return { status: 'changed' as const, message: 'The file changed. Preview it again.' } }
       let body: string
-      try { body = entry.format === 'docx' ? await extractDocx(bytes, safe) : decode(bytes) } catch { this.cancel(token); return refused }
+      try { body = entry.format === 'docx' ? await extractDocx(bytes, safe) : decodeSourceText(bytes) } catch { this.cancel(token); return refused }
       const result = await save(this.root, bytes, body, entry.format, title.trim(), () => !entry.cancelled && Date.now() < entry.expires)
       this.pending.delete(token)
       return { status: 'approved' as const, result }

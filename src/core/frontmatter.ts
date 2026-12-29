@@ -44,11 +44,12 @@ export interface StudyFrontmatter {
 }
 
 export function parseFrontmatter(file: string): { data: Record<string, unknown>; body: string } | null {
-  if (!file.startsWith('---\n')) return null
-  const end = file.indexOf('\n---\n', 4)
-  if (end < 0) return null
-  const data = parse(file.slice(4, end)) as Record<string, unknown>
-  return { data, body: file.slice(end + 5) }
+  // An external Markdown editor can add a BOM or use CRLF. Match the
+  // delimiters without normalising any character of the source body.
+  const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(file)
+  if (!header) return null
+  const data = parse(header[1]) as Record<string, unknown>
+  return { data, body: file.slice(header[0].length) }
 }
 
 export function manualLinks(data: Record<string, unknown> | undefined): LinkRecord[] {

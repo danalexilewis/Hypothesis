@@ -12,6 +12,23 @@ import path from 'node:path'
 
 type Actions = Pick<LocalHandlers<typeof contract, undefined>, 'status' | 'search' | 'reindex'>
 
+// Restrict the lookup before ranking. A common term in the handbook or a
+// large notebook should not displace the source that contains the evidence.
+export async function evidenceCandidates(root: string, term: string) {
+  if (!term) return { ids: [], ok: true }
+  try {
+    if (await qmdAvailable()) {
+      const index = await ensureIndex(root)
+      const hits = await qmdSearch(term, 101, 'references')
+      const ids = hits.filter(h => h.collection === 'references').map(h => h.href.slice('/references/'.length))
+      return { ids: ids.slice(0, 100), ok: index.status.ok, more: ids.length > 100 }
+    }
+  } catch {
+    // The reader can still check exact saved passages and search titles.
+  }
+  return { ids: [], ok: false }
+}
+
 export function qmdService(root: string) {
   const actions: Actions = {
     status: async () => {

@@ -19,7 +19,11 @@ Studies, the handbook and notes are markdown under `content/`; older project fil
 
 A PDF becomes a study only after the clinical gate and a check that every kept sentence is in the Poppler text of that page. The layout step may reorder columns. It may not add words. The receipt in `library/receipts.json` is the record of the decision, including a refusal.
 
-Existing projects remain in their folders with `project.mdx` and `quotes.json`; they are available read-only. New passages are saved to notes, and must match the source page exactly.
+Existing projects remain in their folders with `project.mdx` and `quotes.json`. They are available for reading. The reader checks notebook quotes against the exact text and position in the source. Private highlights and annotations live separately in `library/highlights.json`, outside the search index. Matching quotes and highlights share one entry in the reader.
+
+Drafts use Markdown links and a `hypothesisCitations` record in the note header. Each link identifies a whole source or a passage. Changing the visible label leaves the destination intact. For passages, Hypothesis checks the source fingerprint, position, length and fingerprint of the exact words. Only PDF sources use visible page numbers.
+
+**Save Markdown copy** builds a new file from the draft and its active citations. The copy contains the visible references and enough information to check a matching source offline. It excludes private annotations, notebook links and saved quote collections. The receiving library screens and previews the file before approval and keeps the original bytes.
 
 Saved searches edits queries in `watch/registry.json`; Settings controls their schedule. On macOS, optional background searching checks while you are signed in, including when the app is closed. It does not wake the computer; missed weeks are combined into one run after wake or sign-in. Desktop background scheduling is currently macOS only. Runs write `ingestion/<timestamp>/` and update `ingestion/latest.json`. Unseen findings from earlier successful runs remain visible, with duplicate URLs combined. These records are not studies until a PDF is approved and imported.
 

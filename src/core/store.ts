@@ -143,6 +143,7 @@ export async function buildGraph(root: string): Promise<GraphFile> {
   }
 
   const notes = await listNotes(root)
+  const byHash = new Map(Object.values(manifest.documents).map(doc => [doc.sourceSha256, doc.id]))
   const known = new Map(nodes.map(n=>[n.href,n.id]))
   for (const note of notes) known.set('/notes/'+note.id,'note:'+note.id)
   for (const note of notes) {
@@ -150,6 +151,10 @@ export async function buildGraph(root: string): Promise<GraphFile> {
     nodes.push({ id, title: note.title, kind: 'note', href: '/notes/' + note.id })
     for (const h of note.highlights) {
       if (manifest.documents[h.referenceId]) edges.push({ from: id, to: h.referenceId, kind: 'quote', origin: 'quote' })
+    }
+    for (const work of note.citations?.works ?? []) {
+      const to = byHash.get(work.sourceSha256)
+      if (to) edges.push({ from: id, to, kind: 'citation', origin: 'manual' })
     }
     for (const href of links(note.body)) {
       const to = known.get(href) ?? known.get(href.split(/[?#]/)[0])

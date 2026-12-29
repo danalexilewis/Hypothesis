@@ -1,15 +1,37 @@
 import { BackLink, PageBar } from './page-bar'
 import Link from 'next/link'
-import { QuoteSaver } from './quote-saver'
+import { StudyReader } from './study-reader'
 import { Icon } from './icon'
-import { matchesHighlight, type Note } from '@/src/core/notes'
+import type { Note } from '@/src/core/notes'
 import { todoUrl } from '@/src/core/links'
 import { studyPages } from './passages'
 import { OpenPdf } from './open-pdf'
 import { OpenSource } from './open-source'
+import { highlightsForReading, readingHighlights } from '@/src/core/highlights'
+import { hypothesisRoot } from '@/src/core/paths'
+import { passageKey } from '@/src/core/reading'
 import { isUnpagedSource } from '@/src/core/source-text'
+import { readMarkdownCopy, type ReviewDraft } from '@/src/core/markdown-copy'
+import { DraftViews } from './markdown-copy'
+import { CitedDraft } from './citation-inspector'
+import { LinkedText } from './linked-text'
 
-export function StudyView({
+function ReviewedDraft({ draft, title }: { draft: ReviewDraft; title: string }) {
+  return (
+    <div className="note-workspace reviewed-draft">
+      <div className="note-column prose">
+        {draft.title && draft.title !== title && <h2>{draft.title}</h2>}
+        {draft.problem && <p className="banner" role="alert">Some citation details are missing or have changed. Check the original Markdown before relying on the links.</p>}
+        <CitedDraft citations={draft.citations} showReferences={!draft.problem}>
+          <LinkedText body={draft.body} review />
+        </CitedDraft>
+      </div>
+      <aside aria-label="Evidence" className="note-details"><div id="evidence-slot" /></aside>
+    </div>
+  )
+}
+
+export async function StudyView({
   id,
   title,
   body,
@@ -21,6 +43,7 @@ export function StudyView({
   updatedAt,
   notes,
   sourceSha256,
+  sourceChanged,
   noteId,
   from,
   children,
@@ -38,6 +61,7 @@ export function StudyView({
   updatedAt?: string
   notes: Note[]
   sourceSha256: string
+  sourceChanged?: boolean
   noteId?: string
   from?: string
   children?: React.ReactNode
@@ -46,28 +70,15 @@ export function StudyView({
 }) {
   const unpaged = isUnpagedSource(method)
   const pages = studyPages(body, method)
+  const draft = !sourceChanged && method === 'local-text' ? readMarkdownCopy(pages[0].text) : null
   const lead = unpaged ? '' : body.split(/^## Page \d+/m)[0].trim()
   const missed = quote && !pages.some((p) => p.number === quote.page && p.text.includes(quote.exact))
-  const annotations = notes
-    .flatMap((n) =>
-      n.highlights.flatMap((h, i) =>
-        h.referenceId === id
-          ? [
-              {
-                ...h,
-                href: '/notes/' + n.id + '#quote-' + i,
-                noteTitle: n.title,
-                selected: n.id === noteId && i === quoteIndex,
-                valid: matchesHighlight(h, pages.find((p) => p.number === h.page)?.text ?? '', sourceSha256),
-              },
-            ]
-          : [],
-      ),
-    )
-    .sort((a, b) => Number(b.selected) - Number(a.selected))
-  const selected = annotations.find((a) => a.selected)
-  const back = selected
-    ? selected.href
+  const { entries, problem } = await highlightsForReading(hypothesisRoot())
+  const { highlights, stale } = readingHighlights(id, sourceSha256, sourceChanged ? [] : pages, entries, notes)
+  const noteHref = noteId ? '/notes/' + noteId + '#quote-' + quoteIndex : undefined
+  const selected = highlights.find(h => h.notes.some(n => n.href === noteHref))
+  const back = noteHref && notes.some(n => n.id === noteId && n.highlights[quoteIndex]?.referenceId === id)
+    ? noteHref
     : project
       ? '/projects/' + project
       : query
@@ -77,6 +88,21 @@ export function StudyView({
           : from === 'sources'
             ? '/references'
             : '/'
+  const reader = (
+    <StudyReader
+      referenceId={id}
+      sourceSha256={sourceSha256}
+      method={method}
+      pages={pages}
+      notes={notes.map(({ id, title, revision }) => ({ id, title, revision }))}
+      initialHighlights={highlights}
+      initialActive={selected && passageKey(selected)}
+      updatedAt={updatedAt}
+      query={query}
+      quote={!missed ? quote : null}
+      project={projects.find(p => p.slug === project)?.title ?? project}
+    />
+  )
   return (
     <>
       <PageBar
@@ -92,7 +118,7 @@ export function StudyView({
         }
       >
         <BackLink href={back}>
-          {selected
+          {back === noteHref
             ? 'Back to note'
             : project
               ? 'Back to draft'
@@ -137,102 +163,17 @@ export function StudyView({
               {quote.exact}
             </p>
           )}
-          {annotations.some((a) => !a.valid) && (
+          {problem && <p className="banner" role="alert">{problem}</p>}
+          {sourceChanged ? <p className="banner" role="alert">The stored text has changed. Check the original source before using this copy.</p> : stale > 0 && (
             <p role="alert" className="banner">
               A saved passage no longer matches this paper. Check the original before citing it.
             </p>
           )}
-          <QuoteSaver
-            sourceSha256={sourceSha256}
-            unpaged={unpaged}
-            notes={notes.map(({ id, title, revision }) => ({ id, title, revision }))}
-            related={notes
-              .filter((n) => n.highlights.some((h) => h.referenceId === id))
-              .map(({ id, title }) => ({ id, title }))}
-            referenceId={id}
-            updatedAt={updatedAt}
-            projects={projects}
-            source={quote && !missed ? quote.page : null}
-            project={project}
-          >
-            {pages.map((page) => {
-              const passages = annotations.filter((a) => a.valid && a.page === page.number)
-              const exact = page.number === quote?.page ? quote.exact : null
-              const start = exact ? page.text.indexOf(exact) : -1
-              return (
-                <section className="page-block" key={page.number} data-page={page.number} id={'page-' + page.number}>
-                  <h2>{unpaged ? 'Document text' : `Page ${page.number} of ${pages.length}`}</h2>
-                  {Array.from(page.text.matchAll(/[^\n]+(?:\n[^\n]+)*/g), (block) => {
-                    const raw = block[0]
-                    if (raw === '<!-- furniture -->') return null
-                    const image = /^!\[\]\((figures\/p\d+-\d+\.png)\)$/.exec(raw)
-                    if (image) {
-                      if (method === 'shared-markdown' || unpaged)
-                        return (
-                          <p className="meta" key={block.index}>
-                            Figure not included in this text view.
-                          </p>
-                        )
-                      return (
-                        <img
-                          key={block.index}
-                          loading="lazy"
-                          src={(process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/figures/' + id + '/' + image[1].slice(8)}
-                          alt="Study figure"
-                        />
-                      )
-                    }
-                    const Tag = raw.startsWith('|') ? 'pre' : raw.startsWith('### ') ? 'h3' : 'p'
-                    const offset = Tag === 'h3' ? 4 : 0
-                    const text = raw.slice(offset)
-                    const index = exact
-                      ? start - block.index - offset
-                      : query
-                        ? text.toLowerCase().indexOf(query.toLowerCase())
-                        : -1
-                    const end = index + (exact || query || '').length
-                    const from = Math.max(0, index)
-                    const highlight = (exact ? start >= 0 : index >= 0) && end > from && from < text.length
-                    const base = block.index + offset
-                    const parts = new Set([0, text.length])
-                    if (highlight) {
-                      parts.add(from)
-                      parts.add(Math.min(end, text.length))
-                    }
-                    for (const passage of passages) {
-                      const pos = passage.start - base
-                      if (pos > 0 && pos < text.length) parts.add(pos)
-                      const until = pos + passage.exact.length
-                      if (until > 0 && until < text.length) parts.add(until)
-                    }
-                    const cuts = Array.from(parts).sort((a, b) => a - b)
-                    return (
-                      <Tag key={block.index} data-offset={base}>
-                        {cuts.slice(0, -1).map((pos, i) => {
-                          const content = text.slice(pos, cuts[i + 1])
-                          const a = passages.find((h) => h.start <= pos + base && h.start + h.exact.length > pos + base)
-                          const words = a ? (
-                            <Link
-                              key={pos}
-                              className="annotation"
-                              data-selected={a.selected}
-                              title={'Open note · ' + a.noteTitle}
-                              href={a.href}
-                            >
-                              {content}
-                            </Link>
-                          ) : (
-                            content
-                          )
-                          return highlight && pos >= from && pos < end ? <mark key={pos}>{words}</mark> : words
-                        })}
-                      </Tag>
-                    )
-                  })}
-                </section>
-              )
-            })}
-          </QuoteSaver>
+          {draft ? (
+            <DraftViews review={<ReviewedDraft draft={draft} title={title} />} showSource={!!quote || !!query}>
+              {reader}
+            </DraftViews>
+          ) : reader}
         </article>
         {children}
       </main>

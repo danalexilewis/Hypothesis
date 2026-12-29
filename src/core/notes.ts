@@ -9,6 +9,10 @@ import { isUnpagedSource } from './source-text'
 import { parseFrontmatter } from './frontmatter'
 import { notesDir, sha256, writeText } from './paths'
 import { loadManifest } from './store'
+import { citationsSchema, type Citations } from './citation-types'
+import { formatCitations, withReferences, withoutReferences } from './citations'
+import { clinicalFindings } from './gate'
+import { matchesSourceText } from './source-integrity'
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 export const passageSchema = z.object({
@@ -27,10 +31,12 @@ export interface Note {
   created: string
   updated: string
   highlights: Highlight[]
+  citations?: Citations
+  citationProblem?: boolean
   revision: string
 }
 
-export function matchesHighlight(h: Highlight, text: string, sourceSha256: string) {
+export function matchesHighlight(h: Pick<Highlight, 'sourceSha256' | 'exact' | 'start'>, text: string, sourceSha256: string) {
   return h.sourceSha256 === sourceSha256 && text.startsWith(h.exact, h.start)
 }
 
@@ -41,6 +47,9 @@ export async function readNote(root: string, id: string): Promise<Note | null> {
     const raw = await readFile(file, 'utf8')
     const parsed = parseFrontmatter(raw)
     const data = parsed?.data ?? {}
+    const saved = citationsSchema.safeParse(data.hypothesisCitations)
+    const content = (parsed?.body ?? raw).trim()
+    const draft = saved.success ? formatCitations(withoutReferences(content.replaceAll('\r\n', '\n')), saved.data) : null
     const created =
       typeof data.created === 'string' && Number.isFinite(Date.parse(data.created))
         ? data.created
@@ -51,7 +60,10 @@ export async function readNote(root: string, id: string): Promise<Note | null> {
       updated: typeof data.updated === 'string' && Number.isFinite(Date.parse(data.updated)) ? data.updated : created,
       revision: sha256(raw),
       title: typeof data.title === 'string' ? data.title : id,
-      body: (parsed?.body ?? raw).trim(),
+      body: draft?.body ?? content,
+      ...(draft ? { citations: draft.citations } : {}),
+      ...(data.hypothesisCitations !== undefined && (!saved.success || draft?.missing.length ||
+        draft?.citations.targets.length !== saved.data.targets.length) ? { citationProblem: true } : {}),
       highlights: z.array(highlightSchema).parse(data.highlights ?? []),
     }
   } catch {
@@ -85,6 +97,7 @@ export async function saveNote(
     title: string
     body: string
     highlight?: z.infer<typeof passageSchema>
+    citations?: Citations
     addTo?: { id: string; revision: string }
     edit?: { id: string; revision: string }
     /** Internal identifier for a new, reviewed network item. */
@@ -112,7 +125,8 @@ export async function saveNote(
     const text = pageText(parsed?.body ?? '', h.page, doc.method)
     unpagedHighlight = isUnpagedSource(doc.method)
     const highlight = { ...h, title: doc.title }
-    if (text == null || !matchesHighlight(highlight, text, doc.sourceSha256))
+    if (!parsed || text == null || !matchesHighlight(highlight, text, doc.sourceSha256) ||
+      !matchesSourceText(parsed, doc.method, doc.sourceSha256))
       throw new Error('The selected words do not match this page. Reload the paper and select again.')
     if (
       highlights.some(
@@ -132,8 +146,13 @@ export async function saveNote(
     input.addTo && existing
       ? existing.title
       : input.title.trim() || (first ? first.title + (unpagedHighlight ? ' · Passage' : ' · Page ' + first.page) : '')
-  const body = input.preserveBody ? input.body : [input.addTo ? existing?.body : '', input.body.trim()].filter(Boolean).join('\n\n')
+  const content = input.preserveBody ? input.body : [input.addTo ? existing?.body : '', input.body.trim()].filter(Boolean).join('\n\n')
+  const citations = input.citations ?? existing?.citations
+  const draft = citations && !input.preserveBody ? formatCitations(content, citationsSchema.parse(citations)) : undefined
+  const body = draft?.body ?? content
   if (!title || (!body.trim() && !first)) throw new Error('Enter a title and some text.')
+  if (clinicalFindings([title, body, JSON.stringify(draft?.citations)].join('\n')).length)
+    throw new Error('This note may contain clinical data. Remove any private information before saving.')
   const base = title
     .normalize('NFKC')
     .toLowerCase()
@@ -146,6 +165,8 @@ export async function saveNote(
     (first || !base || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(base) ? 'note-' + randomUUID() : base)
   const file = path.join(notesDir(root), id + '.md')
   const created = existing?.created ?? new Date().toISOString()
+  const cited = new Set(draft?.citations.works.map(work => work.sourceSha256))
+  const sources = cited.size ? Object.values((await loadManifest(root)).documents).filter(doc => cited.has(doc.sourceSha256)) : []
   const data: Record<string, unknown> = {
     title,
     kind: 'note',
@@ -153,8 +174,10 @@ export async function saveNote(
     created,
     updated: new Date().toISOString(),
     wordCount: wordCount(body),
-    linkedItems: [...new Set([...links(body), ...highlights.map((h) => '/references/' + h.referenceId)])],
+    linkedItems: [...new Set([...links(body), ...highlights.map(h => '/references/' + h.referenceId),
+      ...sources.map(doc => '/references/' + doc.id)])],
     highlights: highlights.length ? highlights : undefined,
+    ...(draft ? { hypothesisCitations: draft.citations } : {}),
   }
   if (existing) {
     const previous = await readFile(file, 'utf8')
@@ -165,7 +188,8 @@ export async function saveNote(
     }
   }
   const front = stringify(data, { lineWidth: 0 })
-  const markdown = '---\n' + front + '---\n' + (input.preserveBody ? body : '\n' + body + '\n')
+  const displayed = draft ? withReferences(body, draft.citations) : body
+  const markdown = '---\n' + front + '---\n' + (input.preserveBody ? body : '\n' + displayed + '\n')
   await mkdir(notesDir(root), { recursive: true })
   if (canProceed && !canProceed()) throw new Error('Saving was cancelled.')
   if (existing) await writeText(file, markdown)

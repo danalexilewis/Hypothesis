@@ -2,6 +2,7 @@ import { PageBar, BackLink, NoteEditorBar } from '@/components/page-bar'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { LinkedText } from '@/components/linked-text'
+import { CitedDraft } from '@/components/citation-inspector'
 import { Connections } from '@/components/connections'
 import { todoUrl } from '@/src/core/links'
 import { fromMarkdown } from 'mdast-util-from-markdown'
@@ -64,7 +65,9 @@ export default async function NotePage({
         >
           {!edit && (
             <div className="prose">
-              <LinkedText body={note.body} />
+              <CitedDraft citations={note.citations}>
+                <LinkedText body={note.body} />
+              </CitedDraft>
               {!note.body && (
                 <Link className="action" href={'/notes/' + id + '?edit=1'}>
                   Add your thoughts <Icon name="right" />

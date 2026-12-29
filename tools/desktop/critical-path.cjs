@@ -108,6 +108,21 @@ const path = require('node:path')
   if (state.state !== 'disabled') throw Error('MCP test: ' + JSON.stringify(state))
   const enabled = await page.evaluate(() => window.hypothesisDesktop.setMcp(true))
   if (enabled.state !== 'healthy') throw Error('MCP restart: ' + JSON.stringify(enabled))
+  await page.setViewportSize({ width: 1220, height: 840 })
+  const citations = require('./citation-workflow.cjs')
+  await citations.author(page, dir, app)
+  await app.close()
+  app = undefined
+  app = await _electron.launch({
+    executablePath: require('electron'), args: [path.resolve('tools/desktop/main.cjs')],
+    env: { ...env, HYPOTHESIS_TEST_HOME: path.join(dir, 'other') },
+  })
+  await app.evaluate(({dialog}) => { dialog.showMessageBox = async () => ({response:0}) })
+  const other = await app.firstWindow()
+  other.setDefaultTimeout(30000)
+  await other.getByRole('button', { name: 'Dismiss guide' }).click()
+  await other.setViewportSize({width:1220, height:840})
+  await citations.review(other, dir)
   console.log('PASS: Electron onboarding, note create/edit/reload, linked to-do, search states, narrow navigation, theme persistence and MCP off/on')
  } finally { if(app) await app.close(); await fs.rm(dir,{recursive:true,force:true}) }
 })().catch(e => {console.error(e);process.exitCode=1})

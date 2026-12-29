@@ -7,6 +7,7 @@ export interface Target {
   title: string
   href: string
   excerpt?: string
+  sourceSha256?: string
 }
 
 export function mention(item: Target) {

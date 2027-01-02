@@ -1,0 +1,22 @@
+/* Above everything. Only its panel can be pressed. */
+.layer { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; color: var(--ink); font: 15px/1.45 var(--ui); }
+.tip { position: absolute; left: 0; top: 0; transition: transform 600ms cubic-bezier(.3,.1,.2,1); }
+.tip svg { position: absolute; left: -2px; top: -2px; width: 30px; height: 35px; fill: #176482; stroke: white; stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 2px 4px #0006); }
+.bubble { position: absolute; left: 28px; top: 28px; width: max-content; max-width: 300px; margin: 0; padding: 10px 14px; border-radius: 8px; background: #183b46; color: white; box-shadow: 0 6px 22px #0004; overflow-wrap: anywhere; }
+.bubble[data-turn="true"] { background: #fae3a2; color: #183b46; font-weight: 600; }
+.bubble.left { left: auto; right: 10px; }
+.bubble.above { top: auto; bottom: 14px; }
+.ring { position: absolute; left: 0; top: 0; border: 2px solid #398fc7; border-radius: 9px; }
+.ring[data-turn="true"] { border: 3px solid #c47c21; animation: pulse 1s ease-in-out infinite alternate; }
+.panel { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; width: min(440px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px #0004; pointer-events: auto; }
+.panel p { margin: 8px 0 16px; color: var(--quiet); font-size: 14px; }
+.panel div { display: flex; gap: 8px; }
+.panel button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); font: 550 14px var(--ui); cursor: pointer; }
+.panel button.primary { background: #176482; border-color: #176482; color: white; }
+.panel button:focus-visible { outline: 3px solid #398fc7; outline-offset: 2px; }
+.bar { display: flex; align-items: center; gap: 12px; width: auto; padding: 8px 8px 8px 16px; white-space: nowrap; }
+/* Keeps clear of something low in the window and the words beside it. */
+.top { top: 16px; bottom: auto; }
+@media (pointer: coarse) { .panel button { min-height: 48px; } }
+@keyframes pulse { to { box-shadow: 0 0 0 7px #c47c2144; } }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } .ring[data-turn="true"] { animation: none; } }

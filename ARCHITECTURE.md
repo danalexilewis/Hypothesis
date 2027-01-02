@@ -1,18 +1,39 @@
 # Architecture
 
-Hypothesis is a local endocrinology library. Published PDFs become markdown that keeps the publisher’s text. Personal notes, quotes, and documents sit beside those studies. People use the Next app. Agents use the app’s read-only MCP service or a native qmd installation.
+Hypothesis is a local endocrinology library. Published PDFs become markdown that keeps the publisher’s text. Personal notes, quotes, and documents sit beside those studies. People use the Next app. Agents use the app’s local MCP service or a native qmd installation.
 
 The app process and the command-line tool call the same handlers. Nothing in the library is rewritten by a model unless `hypothesis repair` transcribes a scan that already failed extraction.
 
 ## Desktop bundles
 
-The Electron main process opens a sandboxed window and starts a child using Electron’s Node runtime. The child serves the Next production build on a dynamic loopback port. Only the local window receives the session header needed for access. The main process blocks external navigation. Closing the last window stops the child. The desktop app never publishes a service to the network.
+The Electron main process opens a sandboxed window and starts a child using Electron’s Node runtime. The child serves the Next production build on a dynamic loopback port. Only the local window receives the session header needed for access. The main process blocks external navigation. Closing the last window stops the child. The desktop app stays off the network unless the person turns on [device access](#device-access).
 
-The same child serves authenticated, read-only MCP at `http://127.0.0.1:8787/mcp`. The Agents menu copies the endpoint or token. A busy port disables MCP while the library remains usable. Both the UI and MCP call the PDF and search handlers through their respective contracts. Only the UI can mutate library data.
+The same child serves authenticated MCP at `http://127.0.0.1:8787/mcp`. The Agents menu copies the endpoint or token. A busy port disables MCP while the library remains usable. Both the UI and MCP call the PDF and search handlers through their respective contracts. Only the UI can mutate library data. An agent can add abstracts to the review queue; see [Agent access](#agent-access).
 
 For development, `npm run dev` opens the same Electron shell with a separate Node child running Next in development mode. Its library and profile are isolated under `library/desktop-dev/` by default; `HYPOTHESIS_DEV_HOME` overrides that home. The child applies the same loopback session-header boundary and is stopped with the window. `npm run dev:web` keeps the original source-checkout browser workflow. Hypothesis runs independently of Strata.
 
 `HYPOTHESIS_ROOT` points to the user’s home folder plus `Hypothesis Library`. The desktop inbox is its `Papers/` directory. Markdown, MDX, figures, project JSON and the import manifest remain ordinary files outside the application. `HYPOTHESIS_STATE_DIR` points to the Electron profile’s `services/` directory. It holds the private token, qmd configuration, SQLite index and index status. Desktop qmd runs with the packaged Node runtime and native SQLite modules. The CLI paths below apply to a source checkout.
+
+## Device access
+
+**Sharing → Your other devices** lets a person open their library from a phone or laptop through Tailscale Serve. It is off by default. `tools/desktop/devices.cjs` holds the listener, the access rules and the Tailscale commands.
+
+When it is on, the backend child listens on `127.0.0.1:3312` and runs `tailscale serve --bg --yes --https=443 --set-path=/hypothesis http://127.0.0.1:3312/hypothesis`. Turning it off closes the listener first, then removes that path from Serve. The choice is saved in `devices.json` in the state directory. At the next start the app turns access on again and retries each minute until Tailscale is connected.
+
+There is no Hypothesis login. Each request must name this computer's tailnet host and carry a `Tailscale-User-Login` header equal to the login that owns this computer. Serve sets that header and removes any copy a caller sends. Public Funnel traffic and tagged devices have no such header, and people given access to the computer have a different login. Other programs on this computer can forge the header, as they can already read the library files.
+
+| Request | Allowed from another device |
+|---------|-----------------------------|
+| Pages, figures, PDFs and source files | Yes, except Import, Sharing, Settings and Saved searches |
+| `GET` API | Search, reference, graph, status and findings |
+| `POST` API | `notes`, `highlights`, `todos`, `evidence`, `markdown-copy`, `links`, from the same origin |
+| Anything else, including MCP | No |
+
+The page hides controls that will not work. The listener enforces the rules.
+
+`POST /api/links` saves a link as a finding of kind `link`. A DOI, PMID or PMCID in the address is looked up in Europe PMC, and only one exact match supplies a title and abstract. The linked page is never fetched. Nothing enters the library or the index until a paper is approved in Import.
+
+`npm run test:devices` runs the desktop app with a stand-in for Tailscale and a phone-sized browser.
 
 ## Native processes
 
@@ -26,7 +47,7 @@ For development, `npm run dev` opens the same Electron shell with a separate Nod
 
 `HYPOTHESIS_PROXY_PORT`, `HYPOTHESIS_NEXT_PORT`, `HYPOTHESIS_MCP_PORT`, and `HYPOTHESIS_BASE_PATH` override the defaults. The base path is `/hypothesis`.
 
-Tailscale Serve strips `/hypothesis` before the request reaches the machine. Next is built with `basePath=/hypothesis`, so the proxy puts the prefix back and drops a trailing slash. A request whose path is already `/mcp` goes to the MCP port with the prefix left off. `hypothesis serve --publish` requests `tailscale serve` and the Works catalog update.
+Tailscale Serve strips `/hypothesis` before the request reaches the machine. Next is built with `basePath=/hypothesis`, so the proxy puts the prefix back and drops a trailing slash. A request whose path is already `/mcp` goes to the MCP port with the prefix left off. MCP answers only to a localhost address, so agents cannot use it through Tailscale. `hypothesis serve --publish` requests `tailscale serve` and the Works catalog update.
 
 Next is production mode after `npm run build`. The build sets `HYPOTHESIS_SKIP_INDEX=1` so compiling pages does not rebuild the qmd index.
 
@@ -40,9 +61,19 @@ Next is production mode after `npm run build`. The build sets `HYPOTHESIS_SKIP_I
 | `hypothesisApi` | Full | `app/api/[...path]/route.ts`, after stripping `/hypothesis` and `/api`. |
 | `hypothesisReadDispatcher` | `readContract` | The MCP server. |
 
-`readContract` is status, search, graph, legacy projects, project, and reference. Ingest, repair, reindex, creating or editing a note, and saving a quote stay on this machine. Project writes are retired; legacy reads remain. The MCP server checks the bearer with a constant-time compare and answers `initialize`, `tools/list`, `ping`, and `tools/call`.
+`readContract` is status, search, graph, legacy projects, project, reference, referenceSearch and referenceLinks. Ingest, repair, reindex, creating or editing a note, and saving a quote stay on this machine. Project writes are retired; legacy reads remain. The MCP server checks the bearer with a constant-time compare and answers `initialize`, `tools/list`, `ping`, and `tools/call`.
 
 CLI commands are `ingest`, `index`, `search`, `repair`, `status`, `watch`, and `serve`. `bin/hypothesis` activates mise, then runs `src/cli.ts`.
+
+## Agent access
+
+MCP is JSON-RPC over HTTP. `src/mcp.ts` lists three groups of tools:
+
+- **Reads** go through `readContract`. `referenceSearch` and `referenceLinks` read the derived reference graph in `src/core/reference-search.ts`. Citing sentences are cut from the stored page text. The researcher's own matches and review decisions are left out.
+- **`suggestAbstracts`** is the only tool that saves anything for the researcher. `src/core/suggestions.ts` screens each item, builds its address from a DOI, PMID or https URL, skips works already staged, reviewed or in the library, and writes a run with kind `agent` under `ingestion/`. It leaves `latest.json` alone. At most 100 suggestions can wait. The agent's citation details are shown as its claims and are not copied into an approved study's source or date.
+- **`lookAtScreen`, `usePointer` and `putPointerAway`** exist only in the desktop app. A request goes from the backend child to Electron's main process, then to `components/agent-pointer.tsx`. The researcher allows the pointer each time the app opens; Stop or Escape takes that away. The component has no code that clicks or types. It can follow a link inside the app, unless the researcher has typed on the page, when it asks them to press it instead. `components/pointer-screen.ts` reports the names of controls. It leaves out field contents and anything inside `data-private`, which marks private annotations, unapproved documents and peers' papers. Mark new screens that show such material. The server screens the answer before the agent sees it.
+
+`npm run test:agent` drives all of this in Electron with a fictional library.
 
 ## Disk
 
@@ -94,7 +125,7 @@ In a source checkout, `hypothesis setup` installs QMD locally under `tools/.qmd`
 
 `ensureIndex` runs on search. It hashes the relative path, size, and mtime of every `.md`, `.mdx`, and `.json` file under those three trees. A matching fingerprint skips the update. Status and doctor read state without rebuilding; `hypothesis index` forces an update. One reindex runs at a time.
 
-Home-page search and Cmd-K both call `GET /api/search`, which shells out to `qmd --index hypothesis search`. Shift-Cmd-K opens a section search: notes, source titles or handbook text, depending on the current view. Those endpoints do not use qmd.
+Library search uses the local search handler. Cmd-K reaches it through `GET /api/search`. Both run `qmd --index hypothesis search`. An optional collection restricts ranking before pagination. Each request returns up to 20 results within the first 100, with a flag for more. The Library verifies paper passages against source blocks and the reader resolves the page, UTF-16 start and length again. Title-only results omit the jump. If QMD fails, Library can still match paper titles. Shift-Cmd-K opens a section search: notes, source titles or handbook text, depending on the current view. Those endpoints do not use qmd.
 
 ## Notebook, to-dos and project drafts
 
@@ -160,8 +191,6 @@ Settings → Research sources accepts a public HTTPS library homepage. Desktop s
 
 **Find new papers** calls `POST /api/research` only on explicit submission. It requests up to 25 items per selected provider without the weekly date window. Screened results combine compatible DOI or PMID matches and rank by title phrase, distinct term coverage and publication date. A bounded in-memory lookup retains selection metadata for up to 15 minutes. Both PDF approval routes use that lookup for citation details. This path writes no findings or schedules. Only saving the proposed searches in Saved searches changes the registry. The reader and legacy imports continue to accept citations without identifiers.
 
-
-
 Saved searches are configured in `watch/registry.json`. `hypothesis watch` runs enabled searches and writes each run to `ingestion/<UTC stamp>/`; `ingestion/latest.json` identifies the latest completed run. PubMed uses ESummary for citation details and EFetch for available abstracts. Feed summaries remain labelled as such. A failed abstract fetch leaves the abstract missing. Search results are staged metadata, not imported papers.
 
 The discovery reader combines unseen results from successful searches across runs, deduplicated by source URL, and stores review decisions in `ingestion/review.json`. A later empty or failed run does not hide earlier unseen findings. The Library opens a finding preview with its abstract, source and review controls. Later moves it to the bottom, reject hides it, and the last of those actions can be undone. Add opens PDF preview and approval rather than immediately importing.
@@ -176,7 +205,7 @@ For a selected finding, public PDF retrieval supports PubMed and PMC identifiers
 
 ## Peer sharing
 
-The optional desktop sharing service exchanges a selected Markdown paper or note after the researcher chooses a public audience or specific recipients; MCP remains read-only. Original source files and figures are not transferred, and local PDF, Markdown, text and Word files remain ingestion sources. Word-sourced Markdown is unpaged; recipients cannot independently verify its source or fidelity. Public sharing seeds an in-memory screened snapshot using WebTorrent. Trackers, local discovery and automatic router mapping are disabled; public peer discovery uses DHT. Stopping destroys the client. Torrent-feed magnets are reduced to an info-hash identifier without tracker credentials. The receive-only public v1 path accepts one `paper.md` or `note.md` up to 4 MiB, screens it in memory, and requires review and approval before saving. Peers can see each other's IP addresses.
+The optional desktop sharing service exchanges a selected Markdown paper or note after the researcher chooses a public audience or specific recipients; MCP cannot start or receive a share. Original source files and figures are not transferred, and local PDF, Markdown, text and Word files remain ingestion sources. Word-sourced Markdown is unpaged; recipients cannot independently verify its source or fidelity. Public sharing seeds an in-memory screened snapshot using WebTorrent. Trackers, local discovery and automatic router mapping are disabled; public peer discovery uses DHT. Stopping destroys the client. Torrent-feed magnets are reduced to an info-hash identifier without tracker credentials. The receive-only public v1 path accepts one `paper.md` or `note.md` up to 4 MiB, screens it in memory, and requires review and approval before saving. Peers can see each other's IP addresses.
 
 Specific-recipient transfers use TLS 1.3 with manually exchanged certificates pinned to selected peers. Ephemeral P-256 identities and incoming Markdown exist only in memory until approved. Both incoming papers and notes require preview and approval before saving. Received text is peer supplied: its source and fidelity to any original paper cannot be independently verified. The service has no automatic NAT traversal, and stopping it clears pending items. Screens for clinical data and obvious credentials are heuristic and cannot replace the researcher's review.
 

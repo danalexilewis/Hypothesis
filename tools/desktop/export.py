@@ -83,6 +83,7 @@ def web_app(app, target):
     shutil.copy2(HERE.parent / "layout_pymupdf.py", app)
     shutil.copy2(HERE / "backend.cjs", app)
     shutil.copy2(HERE / "mcp-control.cjs", app)
+    shutil.copy2(HERE / "devices.cjs", app)
     shutil.copytree(ROOT / "content/handbook", app / "handbook")
     shutil.copy2(ROOT / "LICENSE", app)
     run(ROOT / "node_modules/.bin/esbuild", "src/core/doctor.ts", "--bundle", "--platform=node",
@@ -176,6 +177,7 @@ def build(name):
         shutil.copy2(HERE / "article-links.cjs", shell)
         shutil.copy2(HERE / "preload.cjs", shell)
         shutil.copy2(HERE / "open-pdf.cjs", shell)
+        shutil.copy2(HERE / "devices.cjs", shell)
         (shell / "research").mkdir()
         for module in ("bridge.cjs", "library-link.cjs", "library-url.cjs", "providers.cjs", "repositories.cjs", "vault.cjs"):
             shutil.copy2(HERE / "research" / module, shell / "research")

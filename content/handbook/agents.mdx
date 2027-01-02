@@ -1,13 +1,53 @@
 ---
-title: How an agent searches
-description: Bots use qmd. The network tools are read-only.
+title: Agent access
+description: Connect an AI agent to search your library, suggest abstracts and show you how to use the app.
 ---
 
-## Desktop app
+An agent can use Hypothesis while the app is open. It can read and suggest. It cannot change your library.
 
-With Hypothesis running, choose **Agents → Copy MCP URL**. Add this HTTP address to your local agent. Choose **Agents → Copy Bearer Token** and paste the value into the agent’s secret field. If it expects an authorization header, use `Bearer <token>` as the value. Keep credentials out of chat and public files.
+| It can | It cannot |
+| --- | --- |
+| Search papers, notes and this guide | Import, edit or delete anything |
+| Read a paper, and search what it cites and what cites it | See your review decisions, manual matches or private annotations |
+| Put published abstracts in **Findings** for you to review | Add a paper to the library or the search index |
+| Point at things and open pages, once you allow it | Press a button or type |
 
-The service listens on `http://127.0.0.1:8787/mcp` while the app is open. Only connect an agent you trust to read the entire library. Search uses the same index as the app. The agent can read references and projects, check status and inspect the graph. It cannot save changes through MCP.
+What the agent reads may be sent to the company that runs it. Only connect one you trust with your whole library.
+
+## Connect an agent
+
+1. Open Hypothesis. **Agents on** should show in the sidebar.
+2. Choose **Agents → Copy Bearer Token** in the menu bar. Keep the token out of chats and public files.
+3. Add the server to your agent. In Claude Code:
+
+```sh
+claude mcp add --transport http hypothesis http://127.0.0.1:8787/mcp --header "Authorization: Bearer <token>"
+```
+
+For another agent, use the same address as an HTTP server. If it has a secret field for a token, paste it there. The address works only on this computer. To stop all access, choose **Agents on → Turn off**.
+
+Then try asking:
+
+- “Search my library for subclinical hypothyroidism and quote the two best passages with pages.”
+- “Which works do my papers cite most that I don’t have?”
+- “Find three recent abstracts on this question and suggest them.”
+- “Show me how to save a highlight.”
+
+## Review what it suggests
+
+Suggestions appear in [Findings](/?view=findings), marked **Suggested by an agent**. Hypothesis does not check the abstract against its source. Choose **Open source** and compare them before relying on it.
+
+**Later**, **Reject** and **Add paper** work as they do for saved searches. Adding still needs a PDF, the full screening and your approval. The agent cannot suggest the same address again after you reject it. Up to 100 suggestions can wait at once.
+
+## Let it show you around
+
+The first time an agent uses the pointer, Hypothesis asks you. Choose **Allow pointer** to let it in until you close the app. Choose **Stop** or press Escape to send it away.
+
+A blue ring means the agent is showing you something. A gold bubble means it is your turn to press. If you have typed on a page, it will not leave that page for you.
+
+It sees the names of buttons, links and fields, which can include paper and note titles. It does not see what you type, your annotations or documents you have not approved.
+
+The pointer works only in the desktop app.
 
 ## Command-line installation
 
@@ -20,7 +60,7 @@ qmd --index hypothesis get "thyroid/ata-guidelines-2016"
 
 The index name is `hypothesis`. It updates after an import and again when a page load sees that the markdown files have changed.
 
-On a native installation with optional tailnet publication, `https://<your-host>/hypothesis/mcp` speaks MCP with the bearer key in `library/mcp-token`. The tools can search, read a page, and read projects. They cannot ingest, repair, or save a quote.
+On a native installation, `http://127.0.0.1:8787/mcp` uses the bearer key in `library/mcp-token`. It has the same tools except the pointer. Agents must run on the same computer as the library; MCP does not answer through Tailscale.
 
 ## Link to a paper from chat
 

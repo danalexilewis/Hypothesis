@@ -4,7 +4,7 @@ const path = require('node:path')
 const http = require('node:http')
 const { randomBytes } = require('node:crypto')
 const { startMcp } = require('./mcp.cjs')
-const { mcpControl } = require('./mcp-control.cjs')
+const { mcpControl, windowPointer } = require('./mcp-control.cjs')
 
 async function start() {
   const root = process.env.HYPOTHESIS_ROOT
@@ -51,9 +51,10 @@ async function start() {
   })
   server.listen(0, '127.0.0.1')
   await require('node:events').once(server, 'listening')
-  const control = mcpControl(startMcp, root, state)
-  require('./research-pdf.cjs').listenForResearchPdfs(root)
+  const control = mcpControl(startMcp, root, state, undefined, windowPointer())
   const health = await control.init()
+  require('./devices.cjs').listenForDevices(handle, state)
+  require('./research-pdf.cjs').listenForResearchPdfs(root)
   process.on('message', async message => {
     if (message?.kind !== 'mcp-control') return
     try {

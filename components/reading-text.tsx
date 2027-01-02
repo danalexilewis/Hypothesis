@@ -76,6 +76,7 @@ export function SourceBlock({
               data-keys={marked.map(passageKey).join(' ')}
               data-selected={!!selected}
               title="Open private annotation"
+              data-private
               role="button"
               tabIndex={0}
               onKeyDown={event => {

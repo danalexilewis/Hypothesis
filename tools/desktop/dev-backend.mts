@@ -1,4 +1,3 @@
-import { listenForResearchPdfs } from '../../src/core/research-pdf'
 // Development counterpart of backend.cjs. Runs in a separate Node process.
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -7,9 +6,10 @@ import http from 'node:http'
 import path from 'node:path'
 import next from 'next'
 import { doctor, formatDoctor } from '../../src/core/doctor'
+import { listenForResearchPdfs } from '../../src/core/research-pdf'
 import { startMcp } from '../../src/mcp'
 import { createRequire } from 'node:module'
-const { mcpControl } = createRequire(import.meta.url)('./mcp-control.cjs')
+const { mcpControl, windowPointer } = createRequire(import.meta.url)('./mcp-control.cjs')
 
 async function start() {
   const source = process.cwd()
@@ -33,12 +33,14 @@ async function start() {
   })
   const warnings = (await doctor(root)).filter(check => check.state === 'missing' || check.state === 'broken')
   if (warnings.length) console.warn(`Hypothesis readiness warnings:\n${formatDoctor(warnings)}`)
-  const app = next({ dev: true, dir: source, hostname: '127.0.0.1' })
+  // Next attaches its live reload socket to this server, or else to whichever gets the first request.
+  const server = http.createServer()
+  const app = next({ dev: true, dir: source, hostname: '127.0.0.1', httpServer: server })
   await app.prepare()
   const handle = app.getRequestHandler()
   const upgrade = app.getUpgradeHandler()
   const secret = randomBytes(32).toString('hex')
-  const server = http.createServer((request, response) => {
+  server.on('request', (request, response) => {
     if (request.headers['x-hypothesis-session'] !== secret) return response.writeHead(403).end()
     delete request.headers['x-hypothesis-session']
     void handle(request, response).catch(() => response.end())
@@ -52,9 +54,13 @@ async function start() {
   await once(server, 'listening')
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Development server did not open a TCP port.')
-  const control = mcpControl(startMcp, root, state)
-  listenForResearchPdfs(root)
+  const control = mcpControl(startMcp, root, state, undefined, windowPointer())
   const health = await control.init()
+  createRequire(import.meta.url)('./devices.cjs').listenForDevices(handle, state, (request: http.IncomingMessage, socket: unknown, head: Buffer) => {
+    request.headers['x-hypothesis-session'] = secret
+    server.emit('upgrade', request, socket, head)
+  })
+  listenForResearchPdfs(root)
   if (health.state === 'error') console.warn(`MCP unavailable: ${health.detail}`)
   process.on('message', async message => {
     if (message?.kind !== 'mcp-control') return

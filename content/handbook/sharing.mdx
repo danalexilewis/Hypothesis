@@ -22,3 +22,28 @@ Each person creates an identity in **Specific recipients**, exchanges their publ
 Review incoming papers and notes in **Sharing → Receive** before saving. Incoming papers also appear in the Library's findings stack, where their full Markdown can be reviewed. The 4 MiB limit applies to shared Markdown. Shared notes contain their title and body; saved quote annotations are not included.
 
 Never share patient data, refused PDFs, credentials or unrelated files. Local PDFs must pass full-document clinical screening and receive explicit approval before library storage or QMD indexing. Local Markdown, text and Word sources also require screening and review before approval. Review original Word documents for patient data: images are not OCR-screened. MCP and other network tools remain read-only.
+
+## Use your library on your other devices
+
+You can open your library on your phone or laptop through [Tailscale](https://tailscale.com/download), a private network for your own devices.
+
+1. Install Tailscale on this computer and on your other device. Sign in to both with the same account.
+2. In the Hypothesis desktop app, open [Sharing](/sharing).
+3. Under **Your other devices**, choose **Turn on**. If Tailscale asks you to turn on Serve, choose **Open link**, approve it, then choose **Turn on** again.
+4. Choose **Copy link** and open the link on your other device. The first visit can take a minute while Tailscale sets up the secure address. If it times out, try again.
+
+There is no extra password. The link works only for the Tailscale account that owns this computer. Keep Hypothesis open and this computer awake while you use it.
+
+| On your other device | Only on this computer |
+|---|---|
+| Read and search papers and notes | Import papers |
+| Write notes and save quotes | Add, reject or postpone findings |
+| Highlight and annotate | Share with researchers |
+| Add to-dos and tick them off | Change settings and saved searches |
+| Save a link to review later | Connect agents |
+
+To highlight on a phone, select the words and choose **Highlight**.
+
+To save a link, open **Library → Findings** and paste a web address or a DOI. Hypothesis looks up DOI, PubMed and PMC links in Europe PMC to fill in the title and abstract. It does not open other pages. The link waits in Findings and joins your library only if you import the paper on this computer.
+
+Choose **Turn off** to stop access.

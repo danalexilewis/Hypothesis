@@ -17,6 +17,8 @@
     "record:walkthrough": "node tools/desktop/experience-walkthrough.cjs",
     "test:research": "node --import tsx tools/desktop/research-smoke.mts",
     "test:research-access": "node --import tsx tools/desktop/research-access-smoke.mts",
+    "test:agent": "node --import tsx tools/desktop/agent-smoke.mts",
+    "test:devices": "node --import tsx tools/desktop/devices-smoke.mts",
     "test:reader": "node tools/desktop/reader-smoke.cjs",
     "test": "vitest run",
     "build": "HYPOTHESIS_SKIP_INDEX=1 next build",

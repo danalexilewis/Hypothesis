@@ -39,7 +39,7 @@ export function McpIndicator() {
     unavailable: 'Agents unavailable',
   }[health.state]
   return (
-    <details className="mcp-indicator">
+    <details className="mcp-indicator desk-only">
       <summary title="Agent connection status">
         <span aria-hidden="true" className={'mcp-dot ' + health.state} />
         {label}
@@ -49,7 +49,7 @@ export function McpIndicator() {
         <p>
           {health.detail ||
             (health.state === 'healthy'
-              ? 'A trusted agent can read your library on this computer.'
+              ? 'A trusted agent can read your library and suggest abstracts for you to review.'
               : health.state === 'disabled'
                 ? 'The local agent service is off.'
                 : 'Open the desktop app to manage agent access.')}

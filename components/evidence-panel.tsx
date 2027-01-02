@@ -191,7 +191,7 @@ function EvidenceContent({ claim, inspection, onClose, onCite }: PanelProps) {
           {results?.highlightProblem && !loading && <p role="alert">{results.highlightProblem}</p>}
           {loading && <p role="status">Searching your library…</p>}
           {!loading && !matches.length && !error && <p>{query ? 'No matching passages found.' : savedOnly ? 'No saved highlights yet.' : 'Import a source to start citing.'}</p>}
-          <div className="evidence-results" aria-busy={loading}>
+          <div className="evidence-results" data-private aria-busy={loading}>
             {matches.map(item => (
               <button type="button" key={item.referenceId + '-' + (item.passage ?
                 [item.passage.page, item.passage.start, item.passage.exact.length].join('-') : 'work')}

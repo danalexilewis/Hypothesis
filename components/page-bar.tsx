@@ -85,7 +85,7 @@ export function NoteEditorBar({ cancel }: { cancel: string }) {
 
 export function ImportAction() {
   return (
-    <Link href="/import" className="bar-primary">
+    <Link href="/import" className="bar-primary desk-only">
       <Icon name="plus" />
       Import sources
     </Link>

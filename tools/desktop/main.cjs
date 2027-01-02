@@ -53,7 +53,7 @@ function menu(health) {
         const choice = dialog.showMessageBoxSync(window, {
           type: 'question', buttons: ['Cancel', 'Copy token'], defaultId: 0, cancelId: 0,
           message: 'Allow an agent to read your library?',
-          detail: 'Anyone with this token on this computer can read studies, notes and search results. Paste it only into a trusted agent’s local secret settings.',
+          detail: 'Anyone with this token on this computer can read studies, notes and search results, and suggest abstracts for you to review. Paste it only into a trusted agent’s local secret settings.',
         })
         if (choice === 1) clipboard.writeText(readFileSync(path.join(state, 'mcp-token'), 'utf8').trim())
       } },
@@ -96,6 +96,7 @@ async function start() {
     ipcMain, backend, trusted, safeStorage: require('electron').safeStorage, dir: path.join(state, 'research'),
   })
   require('./research/library-link.cjs').registerLibraryLink({ ipcMain, trusted, state })
+  require('./devices.cjs').registerDevices({ ipcMain, backend, trusted, clipboard, shell })
   function requestMcp(action, enabled) {
     return new Promise(resolve => {
       const id = ++requestId
@@ -116,6 +117,20 @@ async function start() {
       })
     })
   }
+  backend.on('message', message => {
+    if (message?.kind !== 'pointer') return
+    if (window.isDestroyed()) return
+    if (message.name === 'usePointer') {
+      // It has to be seen, but the person may be typing elsewhere, so it does not take the keyboard.
+      if (window.isMinimized()) window.restore()
+      window.showInactive()
+      window.moveTop()
+    }
+    contents.send('hypothesis:pointer', message.id, message.name, message.input)
+  })
+  ipcMain.on('hypothesis:pointer-done', (event, id, answer) => {
+    if (trusted(event)) backend.send({ kind: 'pointer-result', id, answer })
+  })
   ipcMain.handle('hypothesis:mcp-status', event => trusted(event) ? requestMcp('status') : { state: 'unavailable' })
   ipcMain.handle('hypothesis:mcp-set', (event, enabled) => trusted(event) && typeof enabled === 'boolean'
     ? requestMcp('set', enabled) : { state: 'unavailable' })

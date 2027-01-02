@@ -58,3 +58,16 @@ describe('desktop agent service control', () => {
     expect(await control.set(true)).toEqual({ state: 'healthy' })
   })
 })
+
+it('matches pointer answers to requests and gives up when the window is silent', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { windowPointer } = createRequire(import.meta.url)('../tools/desktop/mcp-control.cjs')
+  const sent: { id: number; name: string }[] = []
+  const child = Object.assign(new EventEmitter(), { send: (message: { id: number; name: string }) => sent.push(message) })
+  const ask = windowPointer(child, 50)
+  const first = ask('lookAtScreen', {})
+  const second = ask('usePointer', { do: 'say', say: 'Hello' })
+  child.emit('message', { kind: 'pointer-result', id: sent[1].id, answer: { ok: true, result: 'second' } })
+  expect(await second).toEqual({ ok: true, result: 'second' })
+  expect(await first).toMatchObject({ ok: false })
+})

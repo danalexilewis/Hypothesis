@@ -47,3 +47,10 @@
 }
 .workspace .form label.field { display: grid; gap: 8px; }
 .workspace .form label.field :is(select, input, textarea) { margin-top: 0; }
+
+.devices { margin-bottom: 24px; }
+.devicesTop, .address { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.devicesTop > button, .address > button { flex: none; }
+.address { margin-top: 8px; padding: 8px 8px 8px 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.address code { overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 560px) { .devicesTop, .address { flex-wrap: wrap; } }

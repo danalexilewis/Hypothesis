@@ -11,6 +11,8 @@ const config = {
   serverExternalPackages: ['webtorrent', 'memory-chunk-store'],
   reactStrictMode: true,
   devIndicators: false,
+  // Development only: lets a device on the tailnet load the unbuilt app.
+  allowedDevOrigins: ['*.*.ts.net'],
   basePath,
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,

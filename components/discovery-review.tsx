@@ -48,7 +48,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
   const peer = Boolean(item?.peerId)
   const magnet = item?.url.startsWith('magnet:') ?? false
   const open = (entry: ReviewItem) => { setSelected(entry.key); setTitle(entry.title); setUrl(entry.url); setEditing(false); setMessage('') }
-  // Findings can arrive while this page is open. Ignore a list that
+  // An agent can suggest abstracts while this page is open. Ignore a list that
   // was read before the latest review decision.
   const decisions = useRef(0)
   useEffect(() => setItems(initial), [initial])
@@ -86,7 +86,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
   }, [busy])
   useEffect(() => { sharedRef.current = shared }, [shared])
   useEffect(() => {
-    if (!peerSharingEnabled) return
+    if (!peerSharingEnabled || window.location.hostname.endsWith('.ts.net')) return
     let alive = true
     async function poll() {
       try {
@@ -113,6 +113,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
   }, [])
   const review = useCallback(async (entry: ReviewItem, action: 'defer' | 'reject' | 'add') => {
     // Decisions are made on the computer that holds the library.
+    if (document.documentElement.hasAttribute('data-remote')) return
     if (!entry.peerId) {
       if (action === 'add') router.push(entry.url.startsWith('magnet:') ? `/sharing?magnet=${encodeURIComponent(entry.url)}&discovery=${encodeURIComponent(entry.key)}&title=${encodeURIComponent(entry.title)}` : `/import?discovery=${encodeURIComponent(entry.key)}`)
       else await act(entry.key, action)
@@ -153,7 +154,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
   }, [findings, item, editing, review])
   const failures = latest?.searches.filter((search) => !search.ok) ?? []
   const bar = (
-    <PageBar actions={findings ? <Link href="/searches">Manage searches</Link> : <ImportAction />}>
+    <PageBar actions={findings ? <Link className="desk-only" href="/searches">Manage searches</Link> : <ImportAction />}>
       <ViewLinks label="Library views" links={[
         ['Overview', '/'], [queue.length ? `Findings (${queue.length})` : 'Findings', '/?view=findings'],
       ]} current={findings ? '/?view=findings' : '/'} />
@@ -191,12 +192,12 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
         else if (dy < -90 && Math.abs(dy) > Math.abs(dx)) void review(item, 'reject')
       }}
       onPointerCancel={() => { pointer.current = null; setDrag(null) }}>
-      <div className={styles.cardTop}><span>{peer ? 'Private share' : `${magnet ? 'Torrent feed' : providerName(item.kind)}${(item.kind === 'link' && !item.source) ? '' : ` · ${item.source || item.search}`}`}</span><button type="button" className={styles.textButton} onClick={() => setSelected(null)}>Close preview</button></div>
+      <div className={styles.cardTop}><span>{peer ? 'Private share' : `${magnet ? 'Torrent feed' : providerName(item.kind)}${item.kind === 'agent' || (item.kind === 'link' && !item.source) ? '' : ` · ${item.source || item.search}`}`}</span><button type="button" className={styles.textButton} onClick={() => setSelected(null)}>Close preview</button></div>
       {editing ? <form onSubmit={(event) => { event.preventDefault(); if (peer) { setShared(current => current.map(entry => entry.key === item.key ? { ...entry, title: title.trim() } : entry)); setEditing(false) } else void act(item.key, 'edit', { title, url }) }} className={styles.edit}>
         <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={1000} /></label>{!peer && <label>{magnet ? 'Magnet identifier' : 'Source URL'}<input type={magnet ? 'text' : 'url'} value={url} readOnly={magnet} onChange={(event) => setUrl(event.target.value)} required /></label>}<div><button disabled={busy}>Save metadata</button> <button type="button" onClick={() => setEditing(false)}>Cancel</button></div>
-      </form> : <><h2>{item.title}</h2><p className={styles.subtle}>{peer ? 'From a private peer' : `Published ${item.publishedAt ? formatDate(item.publishedAt) : 'date unavailable'} · ${item.kind === 'link' ? `Saved ${formatDate(item.foundAt)}` : `Found by ${item.search}`}`}</p>
-        {peer ? <><p>The sender’s source and fidelity to any original paper are unverified. Review the complete Markdown before adding it.</p><SharedSourceDetails sourceFormat={item.sourceFormat} sourceSha256={item.sourceSha256} citation={item.citation} /><pre className={styles.abstract} style={{ overflowWrap: 'anywhere' }}>{item.body}</pre></> : <><h3>{'Abstract'}</h3><p className={styles.abstract}>{item.abstract || 'No abstract available from this source.'}</p></>}
-        {item.summary ? <p className={styles.citation}>{item.kind === 'feed' ? 'Feed summary' : 'Citation'}: {item.summary}</p> : null}
+      </form> : <><h2>{item.title}</h2><p className={styles.subtle}>{peer ? 'From a private peer' : item.kind === 'agent' ? `Received ${formatDate(item.foundAt)} · Not checked against the source` : `Published ${item.publishedAt ? formatDate(item.publishedAt) : 'date unavailable'} · ${item.kind === 'link' ? `Saved ${formatDate(item.foundAt)}` : `Found by ${item.search}`}`}</p>
+        {peer ? <><p>The sender’s source and fidelity to any original paper are unverified. Review the complete Markdown before adding it.</p><SharedSourceDetails sourceFormat={item.sourceFormat} sourceSha256={item.sourceSha256} citation={item.citation} /><pre className={styles.abstract} style={{ overflowWrap: 'anywhere' }}>{item.body}</pre></> : <><h3>{item.kind === 'agent' ? 'Abstract supplied by the agent' : 'Abstract'}</h3><p className={styles.abstract}>{item.abstract || 'No abstract available from this source.'}</p></>}
+        {item.summary ? <p className={styles.citation}>{item.kind === 'feed' ? 'Feed summary' : item.kind === 'agent' ? 'Agent’s details' : 'Citation'}: {item.summary}</p> : null}
         {magnet ? <div className={styles.magnet}><label>Magnet identifier<input aria-label="Magnet identifier" readOnly value={item.url} onFocus={(event) => event.currentTarget.select()} /></label><p className={styles.hint}>Only the info hash is retained. Open Sharing to download and review the Markdown, or copy this identifier.</p><button type="button" onClick={() => { void (async () => { try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); await navigator.clipboard.writeText(item.url); setMessage('Magnet identifier copied.') } catch { setMessage('Select the identifier to copy it.') } })() }}>Copy identifier</button></div> : !peer && item.url ? <p><a href={item.url} target="_blank" rel="noreferrer">Open source ↗</a></p> : null}
         {item.key === finding && item.kind === 'link' && item.source === 'Europe PMC' &&
           /^https:\/\/(?:pubmed|pmc)\.ncbi\.nlm\.nih\.gov\//.test(item.url) && (
@@ -205,10 +206,10 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
               if (id) router.push('/references/' + id.split('/').map(encodeURIComponent).join('/'))
             }} />
         )}
-        {!peer && <p><button type="button" className={styles.textButton} onClick={() => { setTitle(item.title); setUrl(item.url); setEditing(true) }}>Edit metadata</button></p>}
-        <div className={`${styles.actions}`}><button type="button" disabled={busy} onClick={() => void review(item, 'defer')}>← Later</button><button type="button" disabled={busy} onClick={() => void review(item, 'reject')}>↑ Reject</button>{peer ? <button type="button" className={styles.add} disabled={busy} onClick={() => void review(item, 'add')}>Add paper →</button> : <Link id="discovery-add" href={magnet ? `/sharing?magnet=${encodeURIComponent(item.url)}&discovery=${encodeURIComponent(item.key)}&title=${encodeURIComponent(item.title)}` : `/import?discovery=${encodeURIComponent(item.key)}`} className={styles.add}>{magnet ? 'Review in Sharing →' : 'Add paper →'}</Link>}</div>
-        <p className={`${styles.hint}`}>{peer ? 'Add imports the displayed Markdown.' : magnet ? 'Sharing opens the network review. This finding stays here until approved.' : 'Add opens PDF import. This finding stays here until reviewed.'} Use ← later, ↑ reject, or → add.</p></>}
-    </article> : queue.length ? <div className={styles.list}>{queue.slice(0, 5).map((entry) => <button type="button" className={styles.row} key={entry.key} onClick={() => open(entry)}><span><strong>{entry.title}</strong><small>{entry.peerId ? 'Private share' : `${entry.url.startsWith('magnet:') ? 'Torrent feed' : providerName(entry.kind)}${(entry.kind === 'link' && !entry.source) ? '' : ` · ${entry.source || entry.search}`}`} · {entry.publishedAt ? formatDate(entry.publishedAt) : 'Date unavailable'}</small></span><span aria-hidden="true">→</span></button>)}<button className={styles.review} type="button" onClick={() => open(queue[0])}>Review {queue.length} finding{queue.length === 1 ? '' : 's'} →</button></div> : !unavailable && <p className={styles.empty}>No findings waiting for review. New results from your scheduled searches and links you save will appear here.</p>}
+        {!peer && <p className="desk-only"><button type="button" className={styles.textButton} onClick={() => { setTitle(item.title); setUrl(item.url); setEditing(true) }}>Edit metadata</button></p>}
+        <div className={`${styles.actions} desk-only`}><button type="button" disabled={busy} onClick={() => void review(item, 'defer')}>← Later</button><button type="button" disabled={busy} onClick={() => void review(item, 'reject')}>↑ Reject</button>{peer ? <button type="button" className={styles.add} disabled={busy} onClick={() => void review(item, 'add')}>Add paper →</button> : <Link id="discovery-add" href={magnet ? `/sharing?magnet=${encodeURIComponent(item.url)}&discovery=${encodeURIComponent(item.key)}&title=${encodeURIComponent(item.title)}` : `/import?discovery=${encodeURIComponent(item.key)}`} className={styles.add}>{magnet ? 'Review in Sharing →' : 'Add paper →'}</Link>}</div>
+        <p className={`${styles.hint} desk-only`}>{peer ? 'Add imports the displayed Markdown.' : magnet ? 'Sharing opens the network review. This finding stays here until approved.' : 'Add opens PDF import. This finding stays here until reviewed.'} Use ← later, ↑ reject, or → add.</p></>}
+    </article> : queue.length ? <div className={styles.list}>{queue.slice(0, 5).map((entry) => <button type="button" data-private={entry.peerId ? true : undefined} className={styles.row} key={entry.key} onClick={() => open(entry)}><span><strong>{entry.title}</strong><small>{entry.peerId ? 'Private share' : `${entry.url.startsWith('magnet:') ? 'Torrent feed' : providerName(entry.kind)}${entry.kind === 'agent' || (entry.kind === 'link' && !entry.source) ? '' : ` · ${entry.source || entry.search}`}`} · {entry.kind === 'agent' ? formatDate(entry.foundAt) : entry.publishedAt ? formatDate(entry.publishedAt) : 'Date unavailable'}</small></span><span aria-hidden="true">→</span></button>)}<button className={styles.review} type="button" onClick={() => open(queue[0])}>Review {queue.length} finding{queue.length === 1 ? '' : 's'} →</button></div> : !unavailable && <p className={styles.empty}>No findings waiting for review. New results from your scheduled searches, links you save and abstracts suggested by an agent will appear here.</p>}
     {undo ? <button type="button" disabled={busy} className={styles.textButton} onClick={() => {
       if (undo.kind === 'peer-defer') { setShared(current => current.map(entry => entry.key === undo.key ? { ...entry, deferred: false } : entry)); setSelected(undo.key); setUndo(null) }
       else if (undo.kind === 'peer-reject') {
@@ -224,7 +225,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
 }
 
 function providerName(kind: Discovery['kind']) {
-  return kind === 'link' ? 'Saved link' : kind === 'europepmc' ? 'Europe PMC' : kind === 'pubmed' ? 'PubMed' : 'Feed'
+  return kind === 'link' ? 'Saved link' : kind === 'agent' ? 'Suggested by an agent' : kind === 'europepmc' ? 'Europe PMC' : kind === 'pubmed' ? 'PubMed' : 'Feed'
 }
 
 function formatDate(value: string) {

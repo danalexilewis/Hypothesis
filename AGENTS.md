@@ -8,7 +8,7 @@ PDF study markdown is an assembly of the PDF text layer. For other approved loca
 
 `hypothesis repair` is the only path that calls a model, and only for a scan that already failed extraction.
 
-MCP and other network tools are read-only. The app's optional sharing feature may send a paper or note only after the researcher selects it and chooses a public audience or specific recipients. Sharing starts only when requested and can be stopped. Never share patient data, refused PDFs, credentials, or unrelated files. Incoming PDFs must pass the complete clinical gate and receive approval before library storage or indexing. Ingest, repair, and saving quotes stay on this machine.
+MCP and other network tools are read-only. The app's optional sharing feature may send a paper or note only after the researcher selects it and chooses a public audience or specific recipients. Sharing starts only when requested and can be stopped. Never share patient data, refused PDFs, credentials, or unrelated files. Incoming PDFs must pass the complete clinical gate and receive approval before library storage or indexing. Ingest, repair, and saving quotes stay on this machine. After a PDF passes the clinical gate, its DOI alone may be sent to Crossref to fill in the title, authors and date.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

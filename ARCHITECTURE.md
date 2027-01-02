@@ -50,8 +50,12 @@ CLI commands are `ingest`, `index`, `search`, `repair`, `status`, `watch`, and `
 
 ```
 Sources/<sha256>.<ext>             exact approved local source bytes
-content/references/<id>.md          assembled study or local source text
-content/references/<id>/figures/    page images the layout tool kept
+content/references/<id>/<id>.md    assembled PDF study
+content/references/<id>/<id>.pdf   never shared
+content/references/<id>/README.txt
+content/references/<id>/paper.json details and file hashes
+content/references/<id>/figures/    figures and whole-page images
+content/references/<id>.md          local text, shared papers, unmoved studies
 content/handbook/*.mdx              this handbook
 content/notes/<id>.md               notebook page with optional exact quotes
 content/todos/<id>.md               local Markdown checkbox and links
@@ -82,7 +86,11 @@ JSON writes go to a temp file in the same directory, then rename. There is no de
 6. A study is laid out by PyMuPDF (`tools/layout_pymupdf.py` via `tools/.venv`, or `HYPOTHESIS_LAYOUT_PYTHON`). The method string is `pymupdf-layout`. `tools/layout_docling.py` is the unused alternate. The layout process runs with the hub offline, and `XAI_API_KEY` is removed from its environment.
 7. `retainTextLayer` drops any layout fragment whose words are not in that page’s Poppler text. Dropped fragments are counted on the receipt. They are not sent to a model.
 8. `studyDocument` writes the markdown. The body is a provenance line plus `## Page N` sections. Frontmatter records the PDF path, both hashes, the Poppler version, the method, a version history, and links. DOIs and `[[wiki]]` targets are extracted. Links a person marked `origin: manual` are kept across re-imports. The version number increments when the file is rewritten.
-9. Figure files named `p<page>-<n>.png` are copied next to the study. The app serves them from `app/figures/[...parts]`. The PDF itself is served from `app/pdfs/[...id]`.
+9. Each PDF study is one folder, `<year>-<first author>-<short title>`, and its Markdown and PDF carry the same name. Unknown parts are written `undated` and `unknown`, and a name already in use gets a number. Figure files are named `p<page>-<n>.png`. A page with no usable text is kept whole as `p<page>-0.png`, and the receipt says the clinical gate could not read it. The app serves them from `app/figures/[...parts]`. The PDF itself is served from `app/pdfs/[...id]`.
+
+Authors and date come from Crossref (`src/core/paper-details.ts`). Only after the gate passes, a DOI found in the PDF metadata or on the first two pages, before any reference list, is sent to `api.crossref.org`. The record is used only when its title is on those pages. The preview shows the result for correction. With no match or no connection, the fields are left for the researcher to fill in. `paper.json` records these details and the SHA-256 of every file that may be shared, and `README.txt` is written from it. Neither lists the PDF or a local path. The folder is not signed yet. The README is plain text so that search does not index it.
+
+Studies written by earlier versions are a flat `<id>.md`. They are still read and are not moved or renamed.
 
 A write triggers `reindex`. A run that only records refusals or unchanged files still rebuilds `library/graph.json`.
 

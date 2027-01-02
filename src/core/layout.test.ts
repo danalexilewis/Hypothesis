@@ -73,7 +73,6 @@ describe('study titles', () => {
     const title = studyTitle({
       layout: { tool: 'test', version: '0', title: null, regions: [{ kind: 'title', page: 1, text: 'Data-based Model Identification of the Hypothalamus-Pituitary-Thyroid Complex' }] },
       pdfTitle: 'Subject:',
-      pages: [],
       fileName: 'paper.pdf',
     })
     expect(title).toBe('Data-based Model Identification of the Hypothalamus-Pituitary-Thyroid Complex')
@@ -95,7 +94,6 @@ describe('study titles', () => {
         ],
       },
       pdfTitle: null,
-      pages: [],
       fileName: 'paper.pdf',
     })
     expect(title).toBe('Data-based Model Identification of the Hypothalamus-Pituitary-Thyroid Complex')

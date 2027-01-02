@@ -1,4 +1,5 @@
 import type { AssembledPage } from './bbox'
+import { plausibleTitle } from './title'
 
 export type RegionKind =
   | 'title'
@@ -24,6 +25,8 @@ export interface LayoutDocument {
   version: string
   title: string | null
   regions: LayoutRegion[]
+  /** Pages with no usable text, kept as a picture of the whole page. */
+  pageImages?: number[]
 }
 
 const FURNITURE = new Set<RegionKind>(['sidebar', 'header', 'footer'])
@@ -118,23 +121,26 @@ export function usablePdfTitle(title: string | null | undefined): string | null 
 export function studyTitle(input: {
   layout: LayoutDocument
   pdfTitle: string | null
-  pages: AssembledPage[]
   fileName: string
 }): string {
-  const labelled = input.layout.regions.find((region) => region.kind === 'title' && region.text.trim())
-  const titleBlock = labelled?.text.replace(/\s+/g, ' ').trim()
-  const chosen = clip(titleBlock) ?? clip(input.layout.title) ?? usablePdfTitle(input.pdfTitle) ?? firstBodyLine(input.pages)
-  return chosen ?? input.fileName
+  // The library names approved copies by digest, which is no title.
+  // No guess from body text: an affiliation or byline would pass for a title.
+  return proposedTitle(input) ?? (/^[a-f0-9]{64}\.pdf$/.test(input.fileName) ? 'Untitled paper' : input.fileName)
 }
 
-function firstBodyLine(pages: AssembledPage[]): string | null {
-  for (const page of pages) {
-    const body = page.text.split('<!-- furniture -->')[0] ?? ''
-    const line = body
-      .split('\n')
-      .map((part) => part.replace(/^###\s+/, '').trim())
-      .find((part) => part && !part.startsWith('|') && !part.startsWith('![]('))
-    if (line) return clip(line)
+/** The first candidate that names a work, or null when the PDF offers none. */
+export function proposedTitle(input: { layout: LayoutDocument; pdfTitle: string | null }): string | null {
+  const firstPage = input.layout.regions.filter((region) => region.page === 1)
+  const candidates = [
+    ...input.layout.regions.filter((region) => region.kind === 'title').map((region) => region.text.replace(/\s+/g, ' ')),
+    input.layout.title,
+    usablePdfTitle(input.pdfTitle),
+    // Journals often set the article title as a heading under a section label.
+    ...firstPage.filter((region) => region.kind === 'heading').map((region) => region.text.replace(/\s+/g, ' ')),
+  ]
+  for (const candidate of candidates) {
+    const title = plausibleTitle(clip(candidate))
+    if (title) return title
   }
   return null
 }

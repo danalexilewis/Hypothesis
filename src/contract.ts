@@ -22,6 +22,7 @@ export const receiptSchema = z.object({
   sha256: z.string().nullable(),
   pages: z.number().nullable(),
   title: z.string().nullable(),
+  imagePages: z.array(z.number()).optional(),
   decision: z.enum(['study', 'scan', 'refused', 'unchanged', 'error']),
   findings: z.array(finding),
   toolchain,

@@ -138,6 +138,9 @@ async function run() {
   assert.equal(receipts.filter((r) => r.decision === 'study').length, 10)
   const documents = (await loadManifest(root)).documents
   assert.equal(expected.length, 27)
+  // Studies are named from their details, so look each one up by the file it came from.
+  const idFor = (source: string) => Object.values(documents).find(doc => doc.importedFrom === path.join(inbox, source + '.pdf'))!.id
+  for (const hit of expected) hit.source = idFor(hit.source)
   for (const { source, text } of expected)
     assert((await readFile(documents[source].markdownPath, 'utf8')).includes(text))
   const graph = async () =>
@@ -198,7 +201,7 @@ async function run() {
     assert.equal(await page.locator('.study-reader mark').count(), 0)
     await page.goto(url + '/graph?view=references&filter=unresolved')
     await panel.getByText('See where it’s cited').click()
-    await panel.locator('select[name="target"]').selectOption('study-1')
+    await panel.locator('select[name="target"]').selectOption(idFor('study-1'))
     await click('Confirm match')
     await panel.getByText('In library (1)').click()
     await panel.getByText('See where it’s cited').click()

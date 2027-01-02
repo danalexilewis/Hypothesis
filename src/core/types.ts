@@ -8,6 +8,8 @@ export interface ManifestDocument {
   method: string
   assemblyRevision?: number
   markdownPath: string
+  /** Where a PDF study was imported from, once `pdfPath` is the library's own copy. */
+  importedFrom?: string
   title: string
   updatedAt: string
 }
@@ -33,6 +35,8 @@ export interface Receipt {
   sha256: string | null
   pages: number | null
   title: string | null
+  /** Pages kept as images because they had no usable text. */
+  imagePages?: number[]
   decision: 'study' | 'scan' | 'refused' | 'unchanged' | 'error'
   findings: { rule: string; detail: string }[]
   toolchain: {

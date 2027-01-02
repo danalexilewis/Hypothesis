@@ -4,6 +4,7 @@ import { PageBar, ViewSwitch } from './page-bar'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
+import { paperName } from '@/src/core/paper-name'
 import { Icon } from './icon'
 import { RemotePaper } from './remote-paper'
 import { TextImport } from './text-import'
@@ -23,7 +24,7 @@ declare global {
 }
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
-type Candidate = { status: 'ready'; token: string; title: string | null; abstract: string | null; pages: number; modifiedAt?: string }
+type Candidate = { status: 'ready'; token: string; title: string | null; abstract: string | null; pages: number; sparsePages: number[]; modifiedAt?: string }
 type Reply = Candidate | { status: 'refused' | 'scan' | 'error' | 'changed' | 'expired'; message: string }
 type Listing = { candidates: Candidate[]; unavailable: number; nextOffset: number | null; signature: string }
 type Discovery = { key: string; title: string; url: string }
@@ -65,6 +66,9 @@ export function ImportForms({ inbox, canRepair, discovery, research }: { inbox: 
   const [unavailable, setUnavailable] = useState(0)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [title, setTitle] = useState('')
+  const [author, setAuthor] = useState('')
+  const [published, setPublished] = useState('')
+  const [lookup, setLookup] = useState<'checking' | string | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
@@ -120,6 +124,16 @@ export function ImportForms({ inbox, canRepair, discovery, research }: { inbox: 
     setTitle(research?.title || discovery?.title || candidate.title || '')
     setMessage('')
     setAdded(null)
+    setAuthor('')
+    setPublished('')
+    setLookup('checking')
+    // Show what the import would record, without replacing anything typed meanwhile.
+    void request({ action: 'details', token: candidate.token }).then(result => {
+      if (result.title && !research?.title && !discovery?.title) setTitle(current => current === (candidate.title || '') ? result.title : current)
+      if (result.author) setAuthor(current => current || result.author)
+      if (result.published) setPublished(current => current || result.published)
+      setLookup(result.doi ?? null)
+    }).catch(() => setLookup(null))
   }
 
   async function preview(path: string) {
@@ -158,7 +172,7 @@ export function ImportForms({ inbox, canRepair, discovery, research }: { inbox: 
     if (!selected) return
     setBusy(true); setMessage('Adding and indexing the paper…')
     try {
-      const result = await request({ action: 'approve', token: selected.token, title, discovery: discovery?.key, researchKey: research?.key, workId: research?.workId }) as
+      const result = await request({ action: 'approve', token: selected.token, title, author, published, discovery: discovery?.key, researchKey: research?.key, workId: research?.workId }) as
         | { status: 'approved'; result: { decision: string; id: string | null; detail: string }; reviewSaved: boolean }
         | Exclude<Reply, Candidate>
       if (result.status !== 'approved') { setSelected(null); setMessage(result.message); return }
@@ -206,14 +220,19 @@ export function ImportForms({ inbox, canRepair, discovery, research }: { inbox: 
           <label>PDF path<input className="field" value={file} onChange={event => setFile(event.target.value)} placeholder="/path/to/paper.pdf" /></label>
           <button disabled={busy}>Preview PDF</button>
         </form>}
-      {inbox && desktop ? <button type="button" className="secondary" onClick={() => void window.hypothesisDesktop?.openPapers()} title="Open the folder containing your library PDFs"><Icon name="folder" /> Open Papers folder</button> : null}
+      {inbox && desktop ? <button type="button" className="secondary" onClick={() => void window.hypothesisDesktop?.openPapers()} title="Open the folder for PDFs waiting to be added"><Icon name="folder" /> Open Papers folder</button> : null}
     </section>
 
     {selected && <section ref={previewPanel} tabIndex={-1} className={styles.preview} aria-labelledby={previewId}>
       <div className={styles.previewHeader}><div><p className={styles.label}>Ready to review</p><h2 id={previewId}>Preview paper</h2></div><button type="button" className="secondary" onClick={() => setSelected(null)}>Close</button></div>
       <label>Title<input className="field" value={title} onChange={event => setTitle(event.target.value)} maxLength={1000} placeholder="Untitled paper" /></label>
+      <label>First author&apos;s family name<input className="field" value={author} onChange={event => setAuthor(event.target.value)} maxLength={100} placeholder="Unknown" /></label>
+      <label>Published<input className="field" value={published} onChange={event => setPublished(event.target.value)} maxLength={10} placeholder="YYYY or YYYY-MM-DD" /></label>
+      <p className={styles.meta} role="status">{lookup === 'checking' ? 'Looking up the paper’s DOI with Crossref…' : lookup ? `Details from Crossref for DOI ${lookup}.` : 'No matching DOI record was found. Fill in what you know.'}</p>
+      <p className={styles.meta}>Saved as {paperName({ title: title || 'Untitled paper', author, published })}</p>
       {(discovery || research) && <p className={styles.meta}>PDF metadata title: {selected.title || 'Not available'}</p>}
       <p className={styles.meta}>{selected.pages} page{selected.pages === 1 ? '' : 's'} · Full PDF screened</p>
+      {selected.sparsePages.length > 0 && <p className="banner">{selected.sparsePages.length === 1 ? 'Page' : 'Pages'} {selected.sparsePages.join(', ')} {selected.sparsePages.length === 1 ? 'has' : 'have'} little or no selectable text. The patient data check cannot read images there. Look at {selected.sparsePages.length === 1 ? 'it' : 'them'} in the PDF before adding.</p>}
       <h3>Abstract</h3><p className={styles.abstract}>{selected.abstract || 'No labelled abstract was found in this PDF.'}</p>
       <p className={styles.meta}>Automatic screening can miss sensitive details. Only add published papers that contain no patient records.</p>
       {research && <p>Confirm this PDF matches the selected article before adding its citation details.</p>}

@@ -117,15 +117,36 @@ def main() -> None:
                 continue
             regions.append({"kind": kind, "page": number, "text": text})
 
+    # A page with no usable text is kept as a picture so that it is never silently blank.
+    page_images: list[int] = []
+    for number in range(1, document.page_count + 1):
+        page = document[number - 1]
+        if not needs_page_image(page, words_by_page.get(number, [])):
+            continue
+        page.get_pixmap(dpi=150, colorspace=pymupdf.csRGB, alpha=False).save(figure_dir / f"p{number}-0.png")
+        regions = [region for region in regions if not (region["page"] == number and region["kind"] == "figure")]
+        regions.append({"kind": "figure", "page": number, "text": "", "image": f"figures/p{number}-0.png"})
+        page_images.append(number)
+
     version = pymupdf.version[0] if isinstance(pymupdf.version, tuple) else str(pymupdf.version)
     json.dump(
-        {"tool": "pymupdf", "version": str(version), "title": title, "regions": regions},
+        {"tool": "pymupdf", "version": str(version), "title": title, "regions": regions, "pageImages": page_images},
         sys.stdout,
         # Embedded Windows Python may use a legacy encoding when stdout is a pipe.
         ensure_ascii=True,
     )
     sys.stdout.write("\n")
     document.close()
+
+
+def needs_page_image(page: pymupdf.Page, words: list[Word]) -> bool:
+    letters = sum(character.isalnum() for word in words for character in word.text)
+    images = [pymupdf.Rect(image["bbox"]) & page.rect for image in page.get_image_info()]
+    if letters < 40:
+        return bool(images) or bool(page.get_drawings())
+    # A scan with a stamped header or watermark still has some text of its own.
+    area = page.rect.width * page.rect.height
+    return letters < 200 and any(image.width * image.height >= 0.8 * area for image in images)
 
 
 def poppler_words(pdf: Path) -> dict[int, list[Word]]:

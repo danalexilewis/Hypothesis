@@ -8,8 +8,10 @@ import { withLibraryMutation } from './core/library-mutation'
 import { parseFrontmatter } from './core/frontmatter'
 import { RECOGNIZER_VERSION, clinicalFindings, classifyExtract } from './core/gate'
 import { readPdfInfo } from './core/pdfbin'
-import { libraryDir, sha256, writeText } from './core/paths'
-import { referencesDir } from './core/paths'
+import { studyName } from './core/import'
+import { readRecord, writeRecord } from './core/paper-record'
+import { legacyMarkdownPath, libraryDir, sha256, studyMarkdownPath, studyPdfPath, writeText } from './core/paths'
+import { plausibleTitle } from './core/title'
 import { loadFailures, loadManifest, saveFailures, saveManifest } from './core/store'
 import type { Receipt } from './core/types'
 
@@ -106,8 +108,12 @@ async function repairOne(
   }
   await writeText(cache, pageText)
   const info = await readPdfInfo(pdfPath).catch(() => ({ title: null, pages: pages.length, encrypted: false }))
-  const title = info.title ?? pages[0]?.text.split('\n').find(Boolean) ?? path.basename(pdfPath)
-  const existing = Object.values(manifest.documents).find((document) => document.pdfPath === pdfPath)
+  const title = plausibleTitle(info.title) ?? pages[0]?.text.split('\n').find(Boolean) ?? path.basename(pdfPath)
+  const existing = Object.values(manifest.documents).find((document) => document.pdfPath === pdfPath || document.importedFrom === pdfPath)
+  const folder = !existing || existing.markdownPath === studyMarkdownPath(root, existing.id)
+  // A scan carries no DOI to look up, so a new study is named from its title alone.
+  id = existing?.id ?? studyName(root, { title }, manifest)
+  const retained = folder ? studyPdfPath(root, id) : pdfPath
   let previous: Record<string, unknown> | undefined
   if (existing) {
     previous = parseFrontmatter(await readFile(existing.markdownPath, 'utf8').catch(() => ''))?.data
@@ -115,7 +121,7 @@ async function repairOne(
   const built = studyDocument({
     id,
     title,
-    pdfPath,
+    pdfPath: retained,
     fileName: path.basename(pdfPath),
     sourceSha,
     bytes: bytes.length,
@@ -126,11 +132,21 @@ async function repairOne(
     previous,
     now,
   })
-  const markdownPath = path.join(referencesDir(root), `${id}.md`)
+  const markdownPath = folder ? studyMarkdownPath(root, id) : legacyMarkdownPath(root, id)
+  if (folder) await writeText(retained, bytes)
   await writeText(markdownPath, built.markdown)
+  if (folder) {
+    await writeRecord(root, id, {
+      ...(await readRecord(root, id) ?? { authors: [] }),
+      title,
+      source: { pdfSha256: sourceSha, bytes: bytes.length, pages: pages.length },
+      conversion: { method: 'transcription', poppler: null },
+    })
+  }
   manifest.documents[id] = {
     id,
-    pdfPath,
+    pdfPath: retained,
+    ...(folder && retained !== pdfPath ? { importedFrom: pdfPath } : {}),
     sourceSha256: sourceSha,
     version: built.frontmatter.version,
     method: 'transcription',

@@ -1,3 +1,4 @@
+import { listenForResearchPdfs } from '../../src/core/research-pdf'
 // Development counterpart of backend.cjs. Runs in a separate Node process.
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -52,6 +53,7 @@ async function start() {
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Development server did not open a TCP port.')
   const control = mcpControl(startMcp, root, state)
+  listenForResearchPdfs(root)
   const health = await control.init()
   if (health.state === 'error') console.warn(`MCP unavailable: ${health.detail}`)
   process.on('message', async message => {

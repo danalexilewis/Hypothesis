@@ -1,0 +1,110 @@
+.research {
+  margin: 4px 0 12px;
+}
+.form,
+.review {
+  background: var(--wash);
+  border-radius: 10px;
+  padding: clamp(16px, 3vw, 28px);
+  margin: 4px 0 12px;
+}
+.form h2,
+.item h2 {
+  margin: 4px 0 8px;
+}
+.fields {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.fields input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.form label:global(.check) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.form input[type='checkbox'] {
+  accent-color: var(--teal);
+  width: 18px;
+  height: 18px;
+}
+.item {
+  padding-block: 20px;
+  border-top: 1px solid var(--rule);
+  max-width: 82ch;
+}
+.item a {
+  color: var(--teal);
+  margin-right: 8px;
+}
+.item p {
+  margin: 8px 0;
+}
+.item summary {
+  cursor: pointer;
+  color: var(--teal);
+  padding-block: 10px;
+}
+.item details p {
+  font: 19px/1.6 var(--book);
+  white-space: pre-line;
+}
+.review section {
+  margin-block: 10px;
+}
+
+/* Keep the library query intact when switching between local and online results. */
+:global(.find):has(+ [data-article-status] + .research[data-open='true']),
+:global(.find) + [data-article-status]:has(+ .research[data-open='true']),
+:global(.find):has(+ .research[data-open='true']),
+.research[data-open='true'] ~ * {
+  display: none;
+}
+
+.review {
+  overflow-wrap: anywhere;
+}
+.review :is(section, label, input) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.expandedLookup {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.saved h4 {
+  margin: 18px 0 4px;
+}
+.copy {
+  padding: 14px 16px;
+  margin-block: 10px;
+  background: var(--surface);
+  border-radius: 8px;
+}
+.copy p {
+  margin: 5px 0;
+}
+.copy a {
+  margin-right: 18px;
+}
+
+.retry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.retry p {
+  flex: 1 1 26ch;
+  margin: 0;
+}

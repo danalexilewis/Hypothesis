@@ -21,3 +21,9 @@ qmd --index hypothesis get "thyroid/ata-guidelines-2016"
 The index name is `hypothesis`. It updates after an import and again when a page load sees that the markdown files have changed.
 
 On a native installation with optional tailnet publication, `https://<your-host>/hypothesis/mcp` speaks MCP with the bearer key in `library/mcp-token`. The tools can search, read a page, and read projects. They cannot ingest, repair, or save a quote.
+
+## Link to a paper from chat
+
+Ask an agent to include both `articleLink` and `originalUrl` from **referenceSearch** or **referenceLinks** next to a citation. You can also choose **Copy article link** in the reader. A link identifies the paper without sending the file, notes or library location. Append `?page=7` to request page 7. Pagination depends on the edition.
+
+Open the desktop app once after installation. If a chat does not make Hypothesis links clickable, paste the Hypothesis link or its public DOI or PubMed URL into the main search bar and press Enter. The app opens your copy if available. Otherwise, a DOI or PMID lookup checks Europe PMC and may use Crossref for a missing DOI record. A public PMC PDF can open for review. Check the version and approve it before it enters your library. A fingerprint-only link needs an identical file or a matching peer share.

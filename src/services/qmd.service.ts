@@ -51,7 +51,9 @@ export function qmdService(root: string) {
       })
     },
     search: async ({ query }) => {
-      const limit = Math.min(20, Math.max(1, Number(query.limit ?? '8') || 8))
+      const offset = Number(query.offset ?? 0)
+      const limit = Math.min(20, 100 - offset, Math.max(1, Math.floor(Number(query.limit) || 8)))
+      const end = offset + limit
       if (!(await qmdAvailable())) {
         return err(
           railError('search_unavailable', 'qmd is not installed, so the library cannot be searched.', {
@@ -61,7 +63,9 @@ export function qmdService(root: string) {
       }
       try {
         const index = await ensureIndex(root)
-        const matches = await qmdSearch(query.q, limit)
+        // QMD ranks within the collection. Request one extra hit for pagination.
+        const ranked = await qmdSearch(query.q, Math.min(end + 1, 100), query.collection)
+        const matches = ranked.slice(offset, end)
         // qmd may return a filename and YAML instead of the note the reader saved.
         const hits = await Promise.all(
           matches.map(async (hit) => {
@@ -78,6 +82,7 @@ export function qmdService(root: string) {
           query: query.q,
           engine: 'qmd' as const,
           hits,
+          more: ranked.length > end,
           index: {
             lastIndexedAt: index.status.lastIndexedAt,
             documents: index.status.documents,

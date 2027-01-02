@@ -7,22 +7,34 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Discovery } from '@/src/core/discoveries'
 import { peerSharingEnabled } from '@/src/core/sharing-availability'
 import styles from './discovery-review.module.css'
+import { RemotePaper } from './remote-paper'
+import { SaveLink } from './save-link'
 import { SharedSourceDetails } from './shared-source-details'
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 type ReviewItem = Discovery & { peerId?: string; deferred?: boolean; body?: string; sourceSha256?: string; sourceFormat?: 'pdf' | 'markdown' | 'text' | 'docx'; citation?: { url?: string; source?: string; publishedAt?: string } }
 type Undo = { key: string; kind: 'discovery' | 'peer-defer' } | { key: string; kind: 'peer-reject'; entry: ReviewItem }
 
-export function DiscoveryReview({ initial, latest, children, findings, unavailable }: {
+export function DiscoveryReview({ initial, latest, children, findings, unavailable, finding, sharedHash }: {
   children: ReactNode
   findings: boolean
+  finding?: string
+  sharedHash?: string
   unavailable: boolean
   initial: Discovery[]; latest: { startedAt: string; searches: { ok: boolean; id: string; error: string | null }[] } | null }) {
   const router = useRouter()
   const [items, setItems] = useState(initial)
   const [shared, setShared] = useState<ReviewItem[]>([])
   const sharedRef = useRef<ReviewItem[]>([])
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(finding ?? null)
+  const awaitingShare = useRef(sharedHash)
+  useEffect(() => {
+    if (!awaitingShare.current) return
+    const matches = shared.filter(entry => entry.sourceSha256 === awaitingShare.current)
+    if (matches.length !== 1) return
+    awaitingShare.current = undefined
+    setSelected(matches[0].key)
+  }, [shared])
   const [undo, setUndo] = useState<Undo | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,13 +48,33 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
   const peer = Boolean(item?.peerId)
   const magnet = item?.url.startsWith('magnet:') ?? false
   const open = (entry: ReviewItem) => { setSelected(entry.key); setTitle(entry.title); setUrl(entry.url); setEditing(false); setMessage('') }
+  // Findings can arrive while this page is open. Ignore a list that
+  // was read before the latest review decision.
+  const decisions = useRef(0)
+  useEffect(() => setItems(initial), [initial])
+  useEffect(() => {
+    let alive = true
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== 'visible') return
+      const before = decisions.current
+      try {
+        const response = await fetch(`${base}/api/discoveries`, { cache: 'no-store' })
+        if (!response.ok) return
+        const data = await response.json() as { items: Discovery[] }
+        if (alive && before === decisions.current) setItems(data.items)
+      } catch { /* Keep the current list. */ }
+    }, 10_000)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [])
   const act = useCallback(async (key: string, action: 'reject' | 'defer' | 'undo' | 'edit', metadata?: { title: string; url: string }) => {
     if (busy) return
+    decisions.current += 1
     setBusy(true); setMessage('')
     try {
       const response = await fetch(`${base}/api/discoveries`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, action, ...metadata }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.message)
+      decisions.current += 1
       setItems(data.items)
       if (action === 'reject' || action === 'defer') {
         setUndo({ key, kind: 'discovery' })
@@ -80,6 +112,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
     return () => { alive = false; window.clearInterval(timer) }
   }, [])
   const review = useCallback(async (entry: ReviewItem, action: 'defer' | 'reject' | 'add') => {
+    // Decisions are made on the computer that holds the library.
     if (!entry.peerId) {
       if (action === 'add') router.push(entry.url.startsWith('magnet:') ? `/sharing?magnet=${encodeURIComponent(entry.url)}&discovery=${encodeURIComponent(entry.key)}&title=${encodeURIComponent(entry.title)}` : `/import?discovery=${encodeURIComponent(entry.key)}`)
       else await act(entry.key, action)
@@ -132,6 +165,8 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
     <h1 id="discoveries-title">New findings</h1>
     {unavailable && <p role="alert">Saved search findings could not be loaded. Reload to try again.</p>}
     <p className={styles.subtle}>{latest ? `Last search ${formatTimestamp(latest.startedAt)}` : 'No scheduled searches have run yet.'} {failures.length ? `${failures.length} search${failures.length === 1 ? '' : 'es'} failed; earlier findings remain available.` : ''}</p>
+    {sharedHash && !item && <p role="status">This file is missing. Ask the sender to share the paper or send its DOI. A matching incoming share will appear here for review.</p>}
+    <SaveLink onSaved={() => router.refresh()} />
     {failures.length ? <details><summary>Search errors</summary>{failures.map((failure) => <p key={failure.id}>{failure.id}: {failure.error}</p>)}</details> : null}
     {item ? <article className={styles.card} data-dragging={drag ? 'true' : undefined}
       style={drag ? { transform: `translate3d(${drag.x}px, ${drag.y}px, 0) rotate(${Math.max(-7, Math.min(7, drag.x / 22))}deg)` } : undefined}
@@ -156,17 +191,24 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
         else if (dy < -90 && Math.abs(dy) > Math.abs(dx)) void review(item, 'reject')
       }}
       onPointerCancel={() => { pointer.current = null; setDrag(null) }}>
-      <div className={styles.cardTop}><span>{peer ? 'Private share' : `${magnet ? 'Torrent feed' : providerName(item.kind)} · ${item.source || item.search}`}</span><button type="button" className={styles.textButton} onClick={() => setSelected(null)}>Close preview</button></div>
+      <div className={styles.cardTop}><span>{peer ? 'Private share' : `${magnet ? 'Torrent feed' : providerName(item.kind)}${(item.kind === 'link' && !item.source) ? '' : ` · ${item.source || item.search}`}`}</span><button type="button" className={styles.textButton} onClick={() => setSelected(null)}>Close preview</button></div>
       {editing ? <form onSubmit={(event) => { event.preventDefault(); if (peer) { setShared(current => current.map(entry => entry.key === item.key ? { ...entry, title: title.trim() } : entry)); setEditing(false) } else void act(item.key, 'edit', { title, url }) }} className={styles.edit}>
         <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={1000} /></label>{!peer && <label>{magnet ? 'Magnet identifier' : 'Source URL'}<input type={magnet ? 'text' : 'url'} value={url} readOnly={magnet} onChange={(event) => setUrl(event.target.value)} required /></label>}<div><button disabled={busy}>Save metadata</button> <button type="button" onClick={() => setEditing(false)}>Cancel</button></div>
-      </form> : <><h2>{item.title}</h2><p className={styles.subtle}>{peer ? 'From a private peer' : `Published ${item.publishedAt ? formatDate(item.publishedAt) : 'date unavailable'} · Found by ${item.search}`}</p>
-        {peer ? <><p>The sender’s source and fidelity to any original paper are unverified. Review the complete Markdown before adding it.</p><SharedSourceDetails sourceFormat={item.sourceFormat} sourceSha256={item.sourceSha256} citation={item.citation} /><pre className={styles.abstract} style={{ overflowWrap: 'anywhere' }}>{item.body}</pre></> : <><h3>Abstract</h3><p className={styles.abstract}>{item.abstract || 'No abstract available from this source.'}</p></>}
+      </form> : <><h2>{item.title}</h2><p className={styles.subtle}>{peer ? 'From a private peer' : `Published ${item.publishedAt ? formatDate(item.publishedAt) : 'date unavailable'} · ${item.kind === 'link' ? `Saved ${formatDate(item.foundAt)}` : `Found by ${item.search}`}`}</p>
+        {peer ? <><p>The sender’s source and fidelity to any original paper are unverified. Review the complete Markdown before adding it.</p><SharedSourceDetails sourceFormat={item.sourceFormat} sourceSha256={item.sourceSha256} citation={item.citation} /><pre className={styles.abstract} style={{ overflowWrap: 'anywhere' }}>{item.body}</pre></> : <><h3>{'Abstract'}</h3><p className={styles.abstract}>{item.abstract || 'No abstract available from this source.'}</p></>}
         {item.summary ? <p className={styles.citation}>{item.kind === 'feed' ? 'Feed summary' : 'Citation'}: {item.summary}</p> : null}
         {magnet ? <div className={styles.magnet}><label>Magnet identifier<input aria-label="Magnet identifier" readOnly value={item.url} onFocus={(event) => event.currentTarget.select()} /></label><p className={styles.hint}>Only the info hash is retained. Open Sharing to download and review the Markdown, or copy this identifier.</p><button type="button" onClick={() => { void (async () => { try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); await navigator.clipboard.writeText(item.url); setMessage('Magnet identifier copied.') } catch { setMessage('Select the identifier to copy it.') } })() }}>Copy identifier</button></div> : !peer && item.url ? <p><a href={item.url} target="_blank" rel="noreferrer">Open source ↗</a></p> : null}
+        {item.key === finding && item.kind === 'link' && item.source === 'Europe PMC' &&
+          /^https:\/\/(?:pubmed|pmc)\.ncbi\.nlm\.nih\.gov\//.test(item.url) && (
+          <RemotePaper key={item.key} linkedFinding discoveryKey={item.key} url={item.url} approvedTitle={item.title}
+            onAdded={id => {
+              if (id) router.push('/references/' + id.split('/').map(encodeURIComponent).join('/'))
+            }} />
+        )}
         {!peer && <p><button type="button" className={styles.textButton} onClick={() => { setTitle(item.title); setUrl(item.url); setEditing(true) }}>Edit metadata</button></p>}
-        <div className={styles.actions}><button type="button" disabled={busy} onClick={() => void review(item, 'defer')}>← Later</button><button type="button" disabled={busy} onClick={() => void review(item, 'reject')}>↑ Reject</button>{peer ? <button type="button" className={styles.add} disabled={busy} onClick={() => void review(item, 'add')}>Add paper →</button> : <Link id="discovery-add" href={magnet ? `/sharing?magnet=${encodeURIComponent(item.url)}&discovery=${encodeURIComponent(item.key)}&title=${encodeURIComponent(item.title)}` : `/import?discovery=${encodeURIComponent(item.key)}`} className={styles.add}>{magnet ? 'Review in Sharing →' : 'Add paper →'}</Link>}</div>
-        <p className={styles.hint}>{peer ? 'Add imports the displayed Markdown.' : magnet ? 'Sharing opens the network review. This finding stays here until approved.' : 'Add opens PDF import. This finding stays here until reviewed.'} Use ← later, ↑ reject, or → add.</p></>}
-    </article> : queue.length ? <div className={styles.list}>{queue.slice(0, 5).map((entry) => <button type="button" className={styles.row} key={entry.key} onClick={() => open(entry)}><span><strong>{entry.title}</strong><small>{entry.peerId ? 'Private share' : `${entry.url.startsWith('magnet:') ? 'Torrent feed' : providerName(entry.kind)} · ${entry.source || entry.search}`} · {entry.publishedAt ? formatDate(entry.publishedAt) : 'Date unavailable'}</small></span><span aria-hidden="true">→</span></button>)}<button className={styles.review} type="button" onClick={() => open(queue[0])}>Review {queue.length} finding{queue.length === 1 ? '' : 's'} →</button></div> : !unavailable && <p className={styles.empty}>No findings waiting for review. New results from your scheduled searches will appear here.</p>}
+        <div className={`${styles.actions}`}><button type="button" disabled={busy} onClick={() => void review(item, 'defer')}>← Later</button><button type="button" disabled={busy} onClick={() => void review(item, 'reject')}>↑ Reject</button>{peer ? <button type="button" className={styles.add} disabled={busy} onClick={() => void review(item, 'add')}>Add paper →</button> : <Link id="discovery-add" href={magnet ? `/sharing?magnet=${encodeURIComponent(item.url)}&discovery=${encodeURIComponent(item.key)}&title=${encodeURIComponent(item.title)}` : `/import?discovery=${encodeURIComponent(item.key)}`} className={styles.add}>{magnet ? 'Review in Sharing →' : 'Add paper →'}</Link>}</div>
+        <p className={`${styles.hint}`}>{peer ? 'Add imports the displayed Markdown.' : magnet ? 'Sharing opens the network review. This finding stays here until approved.' : 'Add opens PDF import. This finding stays here until reviewed.'} Use ← later, ↑ reject, or → add.</p></>}
+    </article> : queue.length ? <div className={styles.list}>{queue.slice(0, 5).map((entry) => <button type="button" className={styles.row} key={entry.key} onClick={() => open(entry)}><span><strong>{entry.title}</strong><small>{entry.peerId ? 'Private share' : `${entry.url.startsWith('magnet:') ? 'Torrent feed' : providerName(entry.kind)}${(entry.kind === 'link' && !entry.source) ? '' : ` · ${entry.source || entry.search}`}`} · {entry.publishedAt ? formatDate(entry.publishedAt) : 'Date unavailable'}</small></span><span aria-hidden="true">→</span></button>)}<button className={styles.review} type="button" onClick={() => open(queue[0])}>Review {queue.length} finding{queue.length === 1 ? '' : 's'} →</button></div> : !unavailable && <p className={styles.empty}>No findings waiting for review. New results from your scheduled searches and links you save will appear here.</p>}
     {undo ? <button type="button" disabled={busy} className={styles.textButton} onClick={() => {
       if (undo.kind === 'peer-defer') { setShared(current => current.map(entry => entry.key === undo.key ? { ...entry, deferred: false } : entry)); setSelected(undo.key); setUndo(null) }
       else if (undo.kind === 'peer-reject') {
@@ -182,7 +224,7 @@ export function DiscoveryReview({ initial, latest, children, findings, unavailab
 }
 
 function providerName(kind: Discovery['kind']) {
-  return kind === 'europepmc' ? 'Europe PMC' : kind === 'pubmed' ? 'PubMed' : 'Feed'
+  return kind === 'link' ? 'Saved link' : kind === 'europepmc' ? 'Europe PMC' : kind === 'pubmed' ? 'PubMed' : 'Feed'
 }
 
 function formatDate(value: string) {

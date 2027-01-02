@@ -1,10 +1,13 @@
+import { CopyArticleLink } from './copy-article-link'
+import { PaperReview } from './paper-review'
 import { BackLink, PageBar } from './page-bar'
 import Link from 'next/link'
 import { StudyReader } from './study-reader'
 import { Icon } from './icon'
 import type { Note } from '@/src/core/notes'
 import { todoUrl } from '@/src/core/links'
-import { studyPages } from './passages'
+import { resolveReferenceJump } from './reference-jump'
+import { resolvePassage, searchParamsFor, studyPages } from './passages'
 import { OpenPdf } from './open-pdf'
 import { OpenSource } from './open-source'
 import { highlightsForReading, readingHighlights } from '@/src/core/highlights'
@@ -32,6 +35,7 @@ function ReviewedDraft({ draft, title }: { draft: ReviewDraft; title: string }) 
 }
 
 export async function StudyView({
+  articleHref,
   id,
   title,
   body,
@@ -39,6 +43,11 @@ export async function StudyView({
   projects,
   method,
   query,
+  jump,
+  reviewBack,
+  passage,
+  scope,
+  offset,
   project,
   updatedAt,
   notes,
@@ -50,6 +59,7 @@ export async function StudyView({
   quoteIndex,
   citation,
 }: {
+  articleHref?: string | null
   id: string
   title: string
   body: string
@@ -57,6 +67,11 @@ export async function StudyView({
   projects: { slug: string; title: string }[]
   method: string
   query?: string
+  reviewBack?: string
+  jump?: { token: string; back: string }
+  passage?: string
+  scope?: string
+  offset?: number
   project?: string
   updatedAt?: string
   notes: Note[]
@@ -66,10 +81,11 @@ export async function StudyView({
   from?: string
   children?: React.ReactNode
   quoteIndex: number
-  citation?: { url: string; source?: string; publishedAt?: string }
+  citation?: { url: string; source?: string; publishedAt?: string; edition?: string }
 }) {
   const unpaged = isUnpagedSource(method)
   const pages = studyPages(body, method)
+  const location = jump && !sourceChanged ? resolveReferenceJump(pages, jump.token) : undefined
   const draft = !sourceChanged && method === 'local-text' ? readMarkdownCopy(pages[0].text) : null
   const lead = unpaged ? '' : body.split(/^## Page \d+/m)[0].trim()
   const missed = quote && !pages.some((p) => p.number === quote.page && p.text.includes(quote.exact))
@@ -82,7 +98,7 @@ export async function StudyView({
     : project
       ? '/projects/' + project
       : query
-        ? '/?q=' + encodeURIComponent(query)
+        ? '/' + searchParamsFor(query, { scope, offset }) + '#result-' + id
         : from === 'recent'
           ? '/references?sort=recent'
           : from === 'sources'
@@ -98,7 +114,8 @@ export async function StudyView({
       initialHighlights={highlights}
       initialActive={selected && passageKey(selected)}
       updatedAt={updatedAt}
-      query={query}
+      query={passage === undefined ? query : undefined}
+      searchMatch={location ?? (query && passage && !sourceChanged ? resolvePassage(pages, query, passage, unpaged) : undefined)}
       quote={!missed ? quote : null}
       project={projects.find(p => p.slug === project)?.title ?? project}
     />
@@ -117,8 +134,9 @@ export async function StudyView({
           </>
         }
       >
-        <BackLink href={back}>
-          {back === noteHref
+        <BackLink href={jump?.back ?? reviewBack ?? back}>
+          {jump || reviewBack ? ((jump?.back ?? reviewBack)?.startsWith('/graph') ? 'Back to graph' : 'Back to results')
+            : back === noteHref
             ? 'Back to note'
             : project
               ? 'Back to draft'
@@ -132,9 +150,11 @@ export async function StudyView({
       <main className="wrap study">
         <article>
           <h1>{title}</h1>
+          {articleHref && !sourceChanged && <CopyArticleLink href={articleHref} />}
+          {reviewBack && !sourceChanged && <PaperReview id={id} back={reviewBack} sourceSha256={sourceSha256} />}
           {citation && (
             <p className="meta study-citation">
-              {[citation.source, citation.publishedAt ? `Published ${citation.publishedAt.slice(0, 10)}` : undefined]
+              {[citation.edition, citation.source, citation.publishedAt ? `Published ${citation.publishedAt.slice(0, 10)}` : undefined]
                 .filter(Boolean)
                 .join(' · ')}{' '}
               <a href={citation.url} target="_blank" rel="noreferrer">
@@ -157,6 +177,9 @@ export async function StudyView({
               before citing.
             </p>
           )}
+          {jump && !location && (
+            <p className="banner" role="alert">This citation location could not be verified. Check the original source before citing it.</p>
+          )}
           {missed && (
             <p className="banner" role="alert">
               The saved quote no longer matches {unpaged ? 'this source' : `page ${quote.page}`}. Stored text:{' '}
@@ -170,7 +193,7 @@ export async function StudyView({
             </p>
           )}
           {draft ? (
-            <DraftViews review={<ReviewedDraft draft={draft} title={title} />} showSource={!!quote || !!query}>
+            <DraftViews review={<ReviewedDraft draft={draft} title={title} />} showSource={!!quote || !!query || !!jump}>
               {reader}
             </DraftViews>
           ) : reader}

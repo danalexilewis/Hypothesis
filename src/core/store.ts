@@ -2,7 +2,7 @@ import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { links } from './links'
 import { listNotes } from './notes'
-import { parseFrontmatter } from './frontmatter'
+import { referenceGraphForManifest } from './reference-graph'
 import {
   failuresPath,
   graphPath,
@@ -27,7 +27,6 @@ import type {
   ProjectFile,
   Receipt,
 } from './types'
-import { readFile } from 'node:fs/promises'
 
 export function emptyManifest(): Manifest {
   return { version: 1, documents: {} }
@@ -111,20 +110,13 @@ export async function buildGraph(root: string): Promise<GraphFile> {
   const nodes: GraphNode[] = []
   const edges: GraphEdge[] = []
   const manifest = await loadManifest(root)
-  for (const document of Object.values(manifest.documents)) {
+  await referenceGraphForManifest(root, manifest, (document, links, ownDoi) => {
     nodes.push({
       id: document.id,
       title: document.title,
       kind: 'reference',
       href: `/references/${document.id}`,
     })
-    let data: Record<string, unknown> | undefined
-    try {
-      data = parseFrontmatter(await readFile(document.markdownPath, 'utf8'))?.data
-    } catch {
-      data = undefined
-    }
-    const links = Array.isArray(data?.links) ? data.links : []
     for (const link of links) {
       if (!link || typeof link !== 'object') continue
       const record = link as Record<string, unknown>
@@ -132,6 +124,7 @@ export async function buildGraph(root: string): Promise<GraphFile> {
       const origin = record.origin === 'manual' ? 'manual' : 'extracted'
       const target = record.target
       if (target.startsWith('doi:')) {
+        if (origin === 'extracted' && target.slice(4).toLowerCase() === ownDoi) continue
         if (!nodes.some((node) => node.id === target)) {
           nodes.push({ id: target, title: target.slice(4), kind: 'citation', href: '/graph#doi-' + sha256(target).slice(0,16) })
         }
@@ -140,7 +133,7 @@ export async function buildGraph(root: string): Promise<GraphFile> {
         edges.push({ from: document.id, to: target, kind: String(record.kind ?? 'link'), origin })
       }
     }
-  }
+  })
 
   const notes = await listNotes(root)
   const byHash = new Map(Object.values(manifest.documents).map(doc => [doc.sourceSha256, doc.id]))

@@ -33,11 +33,12 @@ type ReaderProps = {
   updatedAt?: string
   quote: { page: number; exact: string } | null
   project?: string
+  searchMatch?: Selection
   query?: string
 }
 
 export function StudyReader({
-  referenceId, sourceSha256, method, pages, notes, initialHighlights, initialActive, updatedAt, quote, project, query,
+  referenceId, sourceSha256, method, pages, notes, initialHighlights, initialActive, updatedAt, quote, project, query, searchMatch,
 }: ReaderProps) {
   const unpaged = isUnpagedSource(method)
   const reading = useRef<HTMLDivElement>(null)
@@ -196,6 +197,7 @@ export function StudyReader({
                   const here = hits.filter(h => h.start >= start && (h.annotation || h.notes.length))
                   const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
                   const match = quote && quoteAt >= 0 ? { ...quote, start: quoteAt }
+                    : searchMatch?.page === page.number ? searchMatch
                     : query && at >= 0 ? { page: page.number, start: start + at, exact: query } : undefined
                   return (
                     <div key={start} className="source-row">

@@ -1,0 +1,67 @@
+.open {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.panel,
+.undo {
+  font: 15px/1.5 var(--ui);
+  overflow-wrap: anywhere;
+}
+.panel {
+  background: var(--wash);
+  padding: clamp(12px, 2vw, 22px);
+  border-radius: 8px;
+  container-type: inline-size;
+}
+.panel h4 {
+  font: 600 19px/1.35 var(--book);
+}
+.panel p,
+.undo p {
+  margin: 6px 0 12px;
+}
+.panel label,
+.panel input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.panel input {
+  margin: 4px 0 12px;
+}
+.fields,
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7em;
+  gap: 12px;
+}
+.compare {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 18px;
+}
+.original {
+  position: sticky;
+  top: 90px;
+}
+.original p {
+  font: 17px/1.5 var(--book);
+  white-space: pre-wrap;
+}
+.result {
+  margin-top: 8px;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.result button {
+  margin-top: 10px;
+}
+@container (max-width: 500px) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .original {
+    position: static;
+  }
+}

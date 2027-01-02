@@ -5,11 +5,14 @@ import { hypothesisRoot } from '@/src/core/paths'
 import { schedulerEnvironment, schedulerStatus } from '@/src/core/scheduler'
 import { readRegistry } from '@/src/core/watch'
 import { downloadFolder } from '@/src/core/download-folder'
+import { ResearchSettings } from '@/components/research-settings'
 import { DownloadSettings } from '@/components/download-settings'
 
 export const dynamic = 'force-dynamic'
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const downloads = (await searchParams).view === 'downloads'
+  const { view } = await searchParams
+  const downloads = view === 'downloads'
+  const research = view === 'research'
   const root = hypothesisRoot()
   const registry = await readRegistry(root).catch(() => null)
   const status = await schedulerStatus(schedulerEnvironment(root)).catch(() => null)
@@ -24,13 +27,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           links={[
             ['Schedule', '/settings'],
             ['Downloads', '/settings?view=downloads'],
+            ['Research sources', '/settings?view=research'],
           ]}
-          current={downloads ? '/settings?view=downloads' : '/settings'}
+          current={research ? '/settings?view=research' : downloads ? '/settings?view=downloads' : '/settings'}
         />
       </PageBar>
       <main className="wrap narrow settings">
         <h1>Settings</h1>
-        {downloads ? (
+        {research ? (
+          <ResearchSettings />
+        ) : downloads ? (
           <DownloadSettings initial={await downloadFolder(root)} />
         ) : (
           <>

@@ -4,6 +4,8 @@ const { mkdirSync, readFileSync } = require('node:fs')
 const path = require('node:path')
 const { openVerifiedPdf, removeOldOpenedPdfs } = require('./open-pdf.cjs')
 
+const { articleEvents, destination, registerProtocol } = require('./article-links.cjs')
+const handleArticles = articleEvents(app, process.argv.slice(1))
 const development = !app.isPackaged && process.env.HYPOTHESIS_DESKTOP_DEV === '1'
 const { openVerifiedSource, removeOldOpenedSources } = require(development ? '../../src/core/open-source.cjs' : './open-source.cjs')
 if (development) app.setName('Hypothesis Dev')
@@ -60,6 +62,9 @@ function menu(health) {
 }
 
 async function start() {
+  if (app.isPackaged && !testHome) {
+    try { registerProtocol(app) } catch { console.warn('Article link registration unavailable.') }
+  }
   void removeOldOpenedPdfs(state).catch(() => undefined)
   void removeOldOpenedSources(state).catch(() => undefined)
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', HYPOTHESIS_ROOT: root, HYPOTHESIS_STATE_DIR: state }
@@ -87,6 +92,10 @@ async function start() {
   let requestId = 0
   const trusted = event => event.sender === contents && event.senderFrame === contents.mainFrame &&
     new URL(contents.getURL()).origin === origin
+  require('./research/bridge.cjs').registerResearch({
+    ipcMain, backend, trusted, safeStorage: require('electron').safeStorage, dir: path.join(state, 'research'),
+  })
+  require('./research/library-link.cjs').registerLibraryLink({ ipcMain, trusted, state })
   function requestMcp(action, enabled) {
     return new Promise(resolve => {
       const id = ++requestId
@@ -160,6 +169,20 @@ async function start() {
     callback({ requestHeaders: details.requestHeaders })
   })
   await window.loadURL(origin + '/hypothesis')
+  handleArticles(async link => {
+    try {
+      const target = await destination(origin, secret, link)
+      if (quitting || window.isDestroyed()) return
+      if (window.isMinimized()) window.restore()
+      window.show()
+      await window.loadURL(target)
+    } catch {
+      if (!quitting && !window.isDestroyed()) void dialog.showMessageBox(window, {
+        type: 'warning', message: 'Could not open this article link.',
+        detail: 'Check the identifier or paste the link into Findings to try again.',
+      })
+    }
+  })
   if (warnings.length) {
     void dialog.showMessageBox(window, { type: 'warning', title: 'Library readiness', message: 'Some library features need attention.', detail: warnings.map(check => `${check.name}: ${check.impact} ${check.nextStep}`).join('\n\n'), buttons: ['OK'] })
   }

@@ -5,56 +5,71 @@ import path from 'node:path'
 import { hypothesisReadDispatcher } from './client'
 import { mcpTokenPath } from './core/paths'
 
+const object = (properties: Record<string, unknown> = {}, required: string[] = []) => ({
+  type: 'object',
+  properties,
+  ...(required.length ? { required } : {}),
+  additionalProperties: false,
+})
+const text = (description: string) => ({ type: 'string', description })
+const paging = {
+  offset: { type: 'integer', minimum: 0, description: 'Results to skip.' },
+  limit: { type: 'integer', minimum: 1, description: 'Results to return.' },
+}
+const reads = { readOnlyHint: true, openWorldHint: false }
+
 const tools = [
   {
     name: 'status',
     description: 'Library counts, whether qmd is ready, and when the index was last built.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    inputSchema: object(),
   },
   {
     name: 'search',
-    description: 'Search the hypothesis qmd index. Read-only.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        q: { type: 'string' },
-        limit: { type: 'string' },
+    description:
+      'Keyword search of the local qmd index: approved papers, the person’s notes and the handbook. Returns ranked snippets with a page where known. Up to 20 at a time within the first 100.',
+    inputSchema: object(
+      {
+        q: text('Words to look for.'),
+        collection: { type: 'string', enum: ['references', 'notes', 'handbook'], description: 'Rank one collection only. Papers are "references".' },
+        ...paging,
       },
-      required: ['q'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'graph',
-    description: 'Reference, project, and citation links.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'projects',
-    description: 'List project folders.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'project',
-    description: 'Read one project document, its quotes, and the generated appendix.',
-    inputSchema: {
-      type: 'object',
-      properties: { slug: { type: 'string' } },
-      required: ['slug'],
-      additionalProperties: false,
-    },
+      ['q'],
+    ),
   },
   {
     name: 'reference',
-    description: 'Read one assembled study, including page markdown.',
-    inputSchema: {
-      type: 'object',
-      properties: { id: { type: 'string' } },
-      required: ['id'],
-      additionalProperties: false,
-    },
+    description: 'Read one paper in the library, including its page text. Quote it exactly.',
+    inputSchema: object({ id: text('The part of a search result’s href after /references/.') }, ['id']),
   },
-] as const
+  {
+    name: 'referenceSearch',
+    description:
+      'Search the reference graph: papers in the library and the works their bibliographies cite, most cited first. Matches title, DOI, PMID and the words of the citing entries. Leave q out to list everything. When citing a paper in chat, include both available links: Open in Hypothesis (articleLink) and View original article (originalUrl). Append ?page=7 only to articleLink when the page is known.',
+    inputSchema: object({
+      q: text('Words, a DOI or a PMID.'),
+      missing: { type: 'boolean', description: 'Only works that are cited but not in the library.' },
+      ...paging,
+    }),
+  },
+  {
+    name: 'referenceLinks',
+    description:
+      'What one work cites and what cites it, with each bibliography entry and the exact sentences that mention it. Counts cover numbered bibliographies of papers in this library only. Cite both articleLink and originalUrl when available.',
+    inputSchema: object({ id: text('A work id from referenceSearch, or a paper id from the library.'), ...paging }, ['id']),
+  },
+  {
+    name: 'graph',
+    description: 'All links between papers, notes and citations. Use referenceSearch to look for something.',
+    inputSchema: object(),
+  },
+  { name: 'projects', description: 'List retired project folders.', inputSchema: object() },
+  {
+    name: 'project',
+    description: 'Read one retired project, its quotes, and the generated appendix.',
+    inputSchema: object({ slug: text('From projects.') }, ['slug']),
+  },
+].map((tool) => ({ ...tool, annotations: reads }))
 
 export async function ensureMcpToken(root: string): Promise<string> {
   const file = mcpTokenPath(root)
@@ -178,7 +193,7 @@ async function answer(
   if (!tools.some((tool) => tool.name === name)) {
     return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `No tool ${name}.` }], isError: true } }
   }
-  const result = await dispatcher.dispatch(name, toolArgs(name, params.arguments ?? {}))
+  const result = await dispatcher.dispatch(name, { query: queryOf(params.arguments ?? {}) })
   if (result.isErr()) {
     return {
       jsonrpc: '2.0',
@@ -193,9 +208,7 @@ async function answer(
   }
 }
 
-function toolArgs(name: string, args: Record<string, unknown>): unknown {
-  if (name === 'search') return { query: { q: String(args.q ?? ''), limit: args.limit == null ? undefined : String(args.limit) } }
-  if (name === 'project') return { query: { slug: String(args.slug ?? '') } }
-  if (name === 'reference') return { query: { id: String(args.id ?? '') } }
-  return {}
+// The contract is shared with HTTP, where every query value is a string.
+function queryOf(args: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(args).filter(([, value]) => value != null).map(([key, value]) => [key, String(value)]))
 }

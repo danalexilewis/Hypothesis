@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "Hypothesis   /   Research discovery concept",
+  "columns": 2,
+  "steps": [
+    {
+      "caption": "Search your library before looking online",
+      "frame": {
+        "file": "1.png"
+      }
+    },
+    {
+      "caption": "See why a new paper matches",
+      "frame": {
+        "file": "2.png"
+      }
+    },
+    {
+      "caption": "Check the PDF before adding it",
+      "frame": {
+        "file": "3.png"
+      }
+    },
+    {
+      "caption": "Find a shared reference in the results",
+      "frame": {
+        "file": "4.png"
+      }
+    },
+    {
+      "caption": "Inspect 27 mentions across 10 papers",
+      "frame": {
+        "file": "5.png"
+      }
+    },
+    {
+      "caption": "Check the evidence after importing",
+      "frame": {
+        "file": "6.png"
+      }
+    }
+  ]
+}

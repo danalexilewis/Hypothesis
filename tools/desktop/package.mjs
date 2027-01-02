@@ -4,6 +4,7 @@ const [dir, out, electronZipDir, electronVersion, platform, arch] = process.argv
 await packager({
   dir, out, electronZipDir, electronVersion, platform, arch, tmpdir: false,
   name: 'Hypothesis',
+  protocols: [{ name: 'Hypothesis article', schemes: ['hypothesis'] }],
   appBundleId: 'org.hypothesis.library',
   asar: true,
   prune: false,

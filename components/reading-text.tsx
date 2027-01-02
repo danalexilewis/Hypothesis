@@ -85,7 +85,7 @@ export function SourceBlock({
                 }
               }}
               onClick={() => { if (window.getSelection()?.isCollapsed !== false) open() }}
-            >{words}</span>
+            >{match && covers(match) ? <mark>{words}</mark> : words}</span>
           )
         }
         return match && covers(match) ? <mark key={at}>{words}</mark> : words

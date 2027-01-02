@@ -2,9 +2,9 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { clinicalFindings } from './gate'
 import { readJson, sha256, writeJson } from './paths'
-import { canonicalMagnet, decodeForGate, ingestionDir, readLatestRun, safeFeedUrl, sanitizeTorrentFinding, type StagedItem, type SearchReport } from './watch'
+import { normalizeDoi, canonicalMagnet, decodeForGate, ingestionDir, readLatestRun, safeFeedUrl, sanitizeTorrentFinding, type StagedItem, type SearchReport } from './watch'
 
-export type Discovery = StagedItem & { key: string; search: string; kind: 'pubmed' | 'europepmc' | 'feed'; foundAt: string }
+export type Discovery = StagedItem & { key: string; search: string; kind: 'pubmed' | 'europepmc' | 'feed' | 'link'; foundAt: string }
 type Decision = { rejected?: boolean; deferredAt?: number; title?: string; url?: string }
 type State = { decisions: Record<string, Decision> }
 const statePath = (root: string) => path.join(ingestionDir(root), 'review.json')
@@ -69,7 +69,7 @@ async function readRun(folder: string): Promise<Discovery[]> {
       return text
     } catch { complete = false; return null }
   }
-  let run: { startedAt: string; searches: SearchReport[] }
+  let run: { startedAt: string; searches: (Omit<SearchReport, 'kind'> & { kind: Discovery['kind'] })[] }
   try {
     const text = await readStable(runFile)
     if (!text) return []
@@ -78,7 +78,7 @@ async function readRun(folder: string): Promise<Discovery[]> {
   if (typeof run.startedAt !== 'string' || clinicalFindings(run.startedAt).length || !Array.isArray(run.searches)) return []
   const items: Discovery[] = []
   for (const search of run.searches) {
-    if (!search || !search.ok || !['feed', 'pubmed', 'europepmc'].includes(search.kind) || typeof search.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(search.id)) continue
+    if (!search || !search.ok || !['feed', 'pubmed', 'europepmc', 'link'].includes(search.kind) || typeof search.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(search.id)) continue
     let staged: { items?: StagedItem[] }
     try {
       const text = await readStable(path.join(folder, search.id, 'items.json'))
@@ -97,7 +97,10 @@ async function readRun(folder: string): Promise<Discovery[]> {
       if (!item.url.startsWith('magnet:') && !safeFeedUrl(item.url)) continue
       const key = sha256(item.url || `${search.kind}:${item.id}`)
       // Never retain arbitrary unvalidated fields from staged JSON in the cache.
-      items.push({ id: item.id ?? '', title: item.title, url: item.url, summary: item.summary, publishedAt: item.publishedAt ?? null, abstract: item.abstract, source: item.source, key, search: search.id, kind: search.kind, foundAt: run.startedAt })
+      const doi = search.kind === 'link' ? normalizeDoi(item.doi) : undefined
+      const pmid = search.kind === 'link' && typeof item.pmid === 'string' && /^[1-9]\d{0,8}$/.test(item.pmid) ? item.pmid : undefined
+      if (doi && clinicalFindings(doi).length) continue
+      items.push({ ...(doi && { doi }), ...(pmid && { pmid }), id: item.id ?? '', title: item.title, url: item.url, summary: item.summary, publishedAt: item.publishedAt ?? null, abstract: item.abstract, source: item.source, key, search: search.id, kind: search.kind, foundAt: run.startedAt })
     }
   }
   if (complete) {
@@ -124,7 +127,7 @@ export async function readDiscoveries(root: string): Promise<{ items: Discovery[
   for (const items of runs) for (const item of items) {
     if (found.has(item.key) || state.decisions[item.key]?.rejected) continue
     const decision = state.decisions[item.key]
-    found.set(item.key, { ...item, title: decision?.title ?? item.title, url: decision?.url ?? item.url })
+    found.set(item.key, { ...item, ...(decision?.url && decision.url !== item.url ? { doi: undefined, pmid: undefined } : {}), title: decision?.title ?? item.title, url: decision?.url ?? item.url })
   }
   const items = [...found.values()].sort((a, b) => {
     const aDeferred = state.decisions[a.key]?.deferredAt ?? 0

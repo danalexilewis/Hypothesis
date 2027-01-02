@@ -27,3 +27,11 @@
 .magnet { padding:1rem; border:1px solid var(--rule); border-radius:8px; }
 .magnet label { display:grid; gap:.4rem; }
 .magnet input { width:100%; font-family:monospace; }
+
+.link { margin: 0 0 24px; }
+.link label { display:block; margin-bottom:8px; font-weight:600; }
+.link div { display:flex; gap:8px; }
+.link input { flex:1; min-width:0; margin:0; }
+.link button { flex:none; }
+.link small { margin-top:8px; }
+.link p { margin:8px 0 0; overflow-wrap:anywhere; }

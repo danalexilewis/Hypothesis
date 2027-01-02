@@ -15,9 +15,15 @@ export interface VersionRecord {
 }
 
 export interface ApprovedCitation {
+  doi?: string
+  pmid?: string
   url: string
   source?: string
   publishedAt?: string
+  provider?: 'unpaywall' | 'openalex'
+  retrievedAt?: string
+  version?: 'published' | 'accepted' | 'submitted' | 'unknown'
+  license?: string
 }
 
 export interface StudyFrontmatter {

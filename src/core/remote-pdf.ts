@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { sha256 } from './paths'
 import { screenPdfBytes } from './preview'
 
 const bucket = 'https://pmc-oa-opendata.s3.amazonaws.com/'
@@ -77,35 +78,46 @@ export async function fetchPublicPdf(input: string, request: Fetcher = fetch): P
   } catch { return null }
 }
 
-export class RemotePapers {
-  private pending = new Map<string, { bytes: Buffer; expires: number }>()
+export class RemotePapers<Context = undefined> {
+  private pending = new Map<string, { bytes: Buffer; hash: string; expires: number; context: Context }>()
   private active = 0
   constructor(private readonly request: Fetcher = fetch, private readonly screen: (bytes: Buffer) => Promise<Screen> = screenPdfBytes) {}
   private prune() { const now = Date.now(); for (const [key, entry] of this.pending) if (entry.expires <= now) this.pending.delete(key) }
-  async preview(input: string) {
+  preview(this: RemotePapers<undefined>, input: string) {
+    return this.prepare(() => fetchPublicPdf(input, this.request), undefined)
+  }
+  previewBytes(bytes: Buffer, context: Context) {
+    return this.prepare(async () => Buffer.isBuffer(bytes) && bytes.length <= maxPdf && bytes.subarray(0, 5).equals(Buffer.from('%PDF-')) ? Buffer.from(bytes) : null, context)
+  }
+  private async prepare(load: () => Promise<Buffer | null>, context: Context) {
     this.prune()
     if (this.pending.size + this.active >= 5) return { status: 'error' as const, message: 'Too many previews are open. Wait for them to expire and try again.' }
     this.active++
     try {
-      const bytes = await fetchPublicPdf(input, this.request)
+      const bytes = await load()
       if (!bytes) return { status: 'unavailable' as const, message: unavailable }
+      const hash = sha256(bytes)
       const result = await this.screen(bytes)
       if (result.status !== 'ready') return result
       const token = randomBytes(32).toString('hex')
-      this.pending.set(token, { bytes, expires: Date.now() + lifetime })
+      this.pending.set(token, { bytes, hash, context, expires: Date.now() + lifetime })
       const timer = setTimeout(() => this.pending.delete(token), lifetime); timer.unref?.()
       return { ...result, token }
     } catch { return { status: 'error' as const, message: 'Could not screen this PDF. Choose a local file instead.' } }
     finally { this.active-- }
   }
-  async approve<T>(token: string, ingest: (bytes: Buffer) => Promise<T>) {
+  discard(token: string) { this.pending.delete(token) }
+  async approve<T>(token: string, ingest: (bytes: Buffer, context: Context) => Promise<T>) {
     const entry = this.pending.get(token)
     this.pending.delete(token)
     if (!entry || entry.expires <= Date.now()) return { status: 'expired' as const, message: 'Preview expired. Find the PDF again.' }
     try {
+      const changed = { status: 'changed' as const, message: 'The PDF changed. Preview it again.' }
+      if (sha256(entry.bytes) !== entry.hash) return changed
       const result = await this.screen(entry.bytes)
+      if (sha256(entry.bytes) !== entry.hash) return changed
       if (result.status !== 'ready') return result
-      return { status: 'approved' as const, result: await ingest(entry.bytes) }
+      return { status: 'approved' as const, result: await ingest(entry.bytes, entry.context) }
     } catch { return { status: 'error' as const, message: 'Could not add this PDF. Try again or choose a local file.' } }
   }
 }

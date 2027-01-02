@@ -6,6 +6,7 @@ import { err, ok } from 'neverthrow'
 import { parseFrontmatter } from './core/frontmatter'
 import { reindex } from './core/library'
 import { projectsDir } from './core/paths'
+import { referenceLinks, searchReferences } from './core/reference-search'
 import { saveNote } from './core/notes'
 import { withLibraryMutation } from './core/library-mutation'
 import { appendix } from './core/projects'
@@ -78,6 +79,19 @@ export function createHandlers(root: string): HypothesisHandlers {
         version: document.version,
       })
     },
+    referenceSearch: async ({ query }) =>
+      ok(
+        await searchReferences(root, {
+          q: query.q,
+          missing: query.missing === 'true',
+          offset: Number(query.offset ?? 0),
+          limit: pageSize(query.limit),
+        }),
+      ),
+    referenceLinks: async ({ query }) => {
+      const links = await referenceLinks(root, query.id, Number(query.offset ?? 0), pageSize(query.limit))
+      return links ? ok(links) : err(railError('not_found', 'No work with that id in the reference graph.'))
+    },
     watches: async () => {
       try {
         return ok(await readRegistry(root))
@@ -117,6 +131,8 @@ export function createHandlers(root: string): HypothesisHandlers {
     },
   }
 }
+
+const pageSize = (limit?: string) => Math.min(50, Math.max(1, Number(limit) || 20))
 
 async function readTitle(root: string, slug: string): Promise<string> {
   try {

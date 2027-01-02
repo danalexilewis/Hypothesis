@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hypothesis · Following a research question</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:780px;font:15px/1.5 var(--font-sans,system-ui);color:var(--foreground,#24382f)}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:none;padding:0}button:hover{text-decoration:underline}nav,footer,header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav,footer{padding:12px 0}nav button{padding:4px 8px;border-radius:6px;font-size:13px}nav button[aria-current=true],.go{background:var(--primary,#195b47);color:var(--primary-foreground,white)}
+main{background:var(--card,#f9faf6);border-radius:var(--radius,12px);padding:16px 22px;min-height:414px;border:1px solid var(--border,#d9dfd9)}
+header{padding-bottom:13px;border-bottom:1px solid var(--border,#d9dfd9)}strong{font: bold 21px Georgia}small,.meta,footer{font-size:13px;color:var(--muted-foreground,#53665b)}h1,h2{font:normal 28px/1.13 Georgia;margin:10px 0}h2{font-size:21px}p{margin:10px 0 16px}.k{margin:18px 0 5px;text-transform:uppercase;font-size:11px;font-weight:bold;letter-spacing:1.5px;color:var(--success,#276549)}
+.go{border-radius:7px;padding:9px 15px;font-weight:600;font-size:14px}.row,blockquote{margin:13px 0;padding:12px 14px;background:var(--secondary,#e7eee6);border-radius:8px}blockquote{font:18px/1.45 Georgia;border-left:3px solid var(--success,#407258)}
+mark{background:#f4dfa0;color:#40351b}details{margin:10px 0}summary{cursor:pointer}.number{font:32px Georgia}.minor{font-size:13px;text-decoration:underline}footer button{padding:6px}button:disabled{opacity:.35;cursor:default}#story{min-height:285px}input{width:100%;font:inherit;color:inherit;border:none;background:transparent}nav{gap:2px} @media(max-width:520px){main{padding:16px}nav button{font-size:12px;padding:4px}h1{font-size:24px}header small{font-size:11px}}
+</style>
+<nav aria-label="Scenes"></nav><main><header><strong>Hypothesis</strong><small>Field notes &nbsp; / &nbsp; Alpine ecology</small></header><section id="story" aria-live="polite"></section><div class="line" id="actions"></div></main>
+<footer><button id="back">← Back</button><span>Concept · Fictional papers · <span id="count"></span></span><button id="next">Next →</button></footer>
+<script>
+const scenes=[
+['Question','Library search','When does spring warming disrupt pollination?',
+'<div class="row">⌕ &nbsp; spring warming alpine pollination</div><b>9 papers in your library</b> · QMD keyword search<h2>Flowering dates across the upper valley</h2><div class="meta">Liu et al. · 2024 &nbsp; / &nbsp; Results, p. 6</div><p>“Following <mark>spring warming</mark>, flowering began before the first pollinator visits.”</p><div class="meta">Search PubMed and Europe PMC with the terms above. Your notes stay here.</div>','Find new papers','Open page 6','Results · p. 6|Following spring warming, flowering began before the first pollinator visits. The difference was greatest at higher elevations.'],
+['Discover','New research · Europe PMC','Earlier snowmelt and alpine pollination',
+'<div class="meta">Rao & Bell · 2026 &nbsp; / &nbsp; New to your library</div><p>Matches <b>alpine pollination</b> in the title and <b>spring warming</b> in the abstract.</p><div class="row"><b>Abstract</b><br>We compared the timing of flower opening and insect visits across an elevation gradient following spring warming.</div><small>Public PDF available · Preview before adding</small>','Preview PDF','Save this search','Weekly search saved|New findings will wait for review under Alpine ecology.'],
+['Index','PDF preview · 12 pages','Earlier snowmelt and alpine pollination',
+'<div class="meta">Rao & Bell · 2026 &nbsp; / &nbsp; Public full text</div><blockquote>“We recorded the first visit to each plot daily for six weeks after snowmelt.”</blockquote><p>Screening passed. Confirm this is the published paper you want to keep.</p><small>Approval saves the PDF and indexes its text locally with QMD.</small>','Approve and index','Cancel','Cancelled|No PDF was saved. Return to discovery to preview it again.'],
+['Search','Indexed · 10 papers now match','Spring warming and alpine pollination',
+'<div class="meta">Library &nbsp; / &nbsp; Papers · Ranked by QMD</div><h2>Earlier snowmelt and alpine pollination</h2><small>Rao & Bell · 2026 &nbsp; / &nbsp; Discussion, p. 8</small><p>“Following <mark>spring warming</mark>, flowering advanced faster than insect emergence [7].”</p><div class="row"><b>Missing from your library</b><br>Timing of alpine flower visits · Vale et al. (2018)<br><small>All 10 matching papers cite this work. You haven’t checked it.</small></div>','See where it’s cited','Open page 8','Discussion · p. 8|Following spring warming, flowering advanced faster than insect emergence [7]. This pattern persisted across both valleys.'],
+['Citations','Missing reference · Unchecked','Timing of alpine flower visits',
+'<div class="meta">Vale et al. · 2018 &nbsp; / &nbsp; Cited in your library</div><div class="row line"><span><span class="number">10</span> citing papers</span><span><span class="number">27</span> in-text mentions</span></div><b>Rao & Bell · 2026</b> &nbsp; <small>3 mentions</small><p>Discussion, p. 8 &nbsp; “Following spring warming, flowering advanced faster than insect emergence <mark>[7]</mark>.”</p><details><summary>All 10 papers and 27 locations</summary><div id="locations"></div></details>','Find article','Review later','Deferred|This work stays unchecked. You can find it under Review later.'],
+['Review','Library · Indexed by QMD','Timing of alpine flower visits',
+'<div class="meta">Vale et al. · 2018 &nbsp; / &nbsp; Added · Unchecked</div><blockquote>“First visits occurred later than flower opening at six of the eight sites.”</blockquote><small>Results · p. 5</small><p>10 papers still cite this work in 27 places. Its own DOI adds no citation.</p><div class="row">4 further references to check in this paper</div>','Mark as checked','Return to citations','']
+]
+let step=0
+const $=s=>document.querySelector(s)
+function show(i){
+ step=i;const [label,tag,title,body,go,alt,extra]=scenes[i]
+ $('nav').innerHTML=scenes.map((s,j)=>'<button aria-current="'+(j===i)+'" onclick="show('+j+')">'+(j+1)+' '+s[0]+'</button>').join('')
+ $('#story').innerHTML='<div class="k">'+tag+'</div><h1>'+title+'</h1>'+body
+ $('#actions').innerHTML='<button class="go">'+go+' →</button><button class="minor">'+alt+'</button>'
+ $('#count').textContent=(i+1)+' / 6';$('#back').disabled=!i;$('#next').textContent=i===5?'Restart ↺':'Next →'
+ $('.go').onclick=()=>i===4?preview():i===5?done():show(i+1)
+ $('.minor').onclick=()=>i===5?show(4):panel(...extra.split('|'),i===2?1:i)
+ if(i===4)$('#locations').innerHTML=['Rao & Bell','Liu','Reed','Singh','Hall','Wu','Park','Fern','Moss','West'].map((n,j)=>'<p>'+n+' · '+([2026,2024,2025,2024,2023,2022,2021,2020,2019,2019][j])+' &nbsp; '+[3,6,8].slice(j<7?0:1).map(p=>'<button class="minor" onclick="locationView('+j+','+p+')">p. '+p+'</button>').join(' · ')+'</p>').join('')
+}
+function locationView(j,p){panel('Paper '+(j+1)+' · p. '+p, j===0&&p===8?'Following spring warming, flowering advanced faster than insect emergence [7].':['We used the observation schedule described in','The timing of first visits resembled the pattern in','We compared these findings with'][[3,6,8].indexOf(p)]+' ['+(7+j)+'].',4)}
+function panel(title,body,i){$('#story').innerHTML='<div class="k">Alpine ecology</div><h1>'+title+'</h1><p>'+body+'</p>';$('#actions').innerHTML='<button class="go" onclick="show('+i+')">Return</button>'}
+function preview(){panel('Timing of alpine flower visits','Vale et al. · 2018 · DOI matches reference [7].<blockquote>“First visits occurred later than flower opening at six of the eight sites.”</blockquote>Public PDF · 9 pages · Screening passed. Confirm this is the paper you want to keep.',4);$('#actions').insertAdjacentHTML('afterbegin','<button class="go" onclick="show(5)">Approve and index</button>')}
+function done(){panel('Checked for Alpine ecology','Timing of alpine flower visits · Vale et al. (2018)<div class="row">In your library · Checked<br>10 citing papers · 27 mentions</div>Four references from this article remain unchecked.',5);$('#actions').innerHTML='<button class="go" onclick="show(5)">Undo check</button><button onclick="show(0)">Restart story</button>'}
+$('#back').onclick=()=>show(Math.max(0,step-1));$('#next').onclick=()=>show((step+1)%6);show(0)
+</script></html>

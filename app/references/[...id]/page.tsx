@@ -1,3 +1,4 @@
+import { linkForPaper } from '@/src/core/open-article'
 import { notebook } from '@/lib/notebook'
 import { Connections } from '@/components/connections'
 import { loadManifest } from '@/src/core/store'
@@ -6,7 +7,8 @@ import { notFound } from 'next/navigation'
 import { StudyView } from '@/components/study-view'
 import { hypothesisClient } from '@/src/client'
 import { parseFrontmatter } from '@/src/core/frontmatter'
-import { matchesSourceText } from '@/src/core/source-integrity'
+import { referenceBack } from '@/components/reference-jump'
+import { checkOriginal, matchesSourceText } from '@/src/core/source-integrity'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,10 +18,17 @@ export default async function ReferencePage({
 }: {
   params: Promise<{ id: string[] }>
   searchParams: Promise<{
+    jump?: string | string[]
+    source?: string
+    back?: string
+    reviewFrom?: string
     from?: string
     quote?: string
     project?: string
     q?: string
+    passage?: string
+    scope?: string
+    offset?: string
     note?: string
     quoteIndex?: string
   }>
@@ -32,7 +41,8 @@ export default async function ReferencePage({
   if (reference.isErr()) notFound()
 
   let quote: { page: number; exact: string } | null = null
-  if (query.quote && query.project) {
+  const jumping = query.jump !== undefined || query.source !== undefined
+  if (!jumping && query.quote && query.project) {
     const project = await client.project({ query: { slug: query.project } })
     const found = project.isOk()
       ? project.value.quotes.find((item) => item.id === query.quote && item.referenceId === referenceId)
@@ -48,7 +58,7 @@ export default async function ReferencePage({
       ? String((parsed.data.conversion as { method?: string }).method ?? '')
       : ''
   const rawCitation = parsed?.data.citation
-  let citation: { url: string; source?: string; publishedAt?: string } | undefined
+  let citation: { url: string; source?: string; publishedAt?: string; edition?:string } | undefined
   if (rawCitation && typeof rawCitation === 'object') {
     const candidate = rawCitation as Record<string, unknown>
     try {
@@ -56,6 +66,7 @@ export default async function ReferencePage({
       if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) {
         citation = {
           url: url.toString(),
+          edition: candidate.version === 'published' ? 'Published version' : candidate.version === 'accepted' ? 'Accepted manuscript' : candidate.version === 'submitted' ? 'Preprint' : candidate.version === 'unknown' ? 'Version unknown' : undefined,
           ...(typeof candidate.source === 'string' ? { source: candidate.source } : {}),
           ...(typeof candidate.publishedAt === 'string' ? { publishedAt: candidate.publishedAt } : {}),
         }
@@ -65,8 +76,21 @@ export default async function ReferencePage({
     }
   }
 
+  const document = (await loadManifest(hypothesisRoot())).documents[referenceId]
+  let verified = false
+  if (jumping && parsed && document && query.source === document.sourceSha256 && query.source === reference.value.sha256) {
+    try {
+      await checkOriginal(hypothesisRoot(), document)
+      verified = true
+    } catch {
+      // The reader still opens, but must not point to unverified evidence.
+    }
+  }
   return (
     <StudyView
+      articleHref={document ? await linkForPaper(hypothesisRoot(), document).catch(() => null) : null}
+      jump={jumping ? { token: verified && typeof query.jump === 'string' ? query.jump : '', back: referenceBack(query.back) } : undefined}
+      reviewBack={!jumping && query.reviewFrom ? referenceBack(query.reviewFrom) : undefined}
       from={query.from}
       id={reference.value.id}
       title={reference.value.title}
@@ -75,14 +99,17 @@ export default async function ReferencePage({
       notes={notes}
       sourceSha256={reference.value.sha256}
       sourceChanged={!!parsed && !matchesSourceText(parsed, method, reference.value.sha256)}
-      noteId={query.note}
+      noteId={jumping ? undefined : query.note}
       quoteIndex={Number(query.quoteIndex)}
       projects={projects.isOk() ? projects.value.projects : []}
       method={method}
       citation={citation}
-      key={[referenceId, query.quote, query.note, query.quoteIndex].join('-')}
-      updatedAt={(await loadManifest(hypothesisRoot())).documents[referenceId]?.updatedAt}
-      query={typeof query.q === 'string' ? query.q : undefined}
+      key={[referenceId, query.jump, query.source, verified, query.q, query.passage, query.quote, query.note, query.quoteIndex].join('-')}
+      updatedAt={document?.updatedAt}
+      scope={typeof query.scope === 'string' ? query.scope : undefined}
+      offset={Number(query.offset)}
+      passage={typeof query.passage === 'string' ? query.passage : undefined}
+      query={!jumping && typeof query.q === 'string' ? query.q : undefined}
       project={quote ? query.project : undefined}
     >
       <Connections href={'/references/' + referenceId} sourceSha256={reference.value.sha256} />

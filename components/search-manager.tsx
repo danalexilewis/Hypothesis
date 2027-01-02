@@ -42,8 +42,10 @@ type Latest = { dir: string; startedAt: string; finishedAt: string; searches: Re
 
 export function SearchManager({
   initial,
+  draftCount,
   latest,
 }: {
+  draftCount?: number
   initial: { schedule: Schedule; searches: Search[] }
   latest: Latest
 }) {
@@ -94,6 +96,7 @@ export function SearchManager({
         return
       }
       setMessage('Saved. The next run uses this list.')
+      if (draftCount) router.replace('/searches')
       router.refresh()
     } catch {
       setMessage('The server stopped responding.')
@@ -157,6 +160,7 @@ export function SearchManager({
       </PageBar>
       <main className="wrap narrow searches">
         <h1>Saved searches</h1>
+        {!!draftCount && <p className="banner">Review the first {draftCount === 1 ? 'entry' : draftCount + ' entries'} and choose Save searches to include them in future runs.</p>}
         {message && (
           <p className="banner" role="status">
             {message}

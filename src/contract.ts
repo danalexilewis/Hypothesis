@@ -128,6 +128,36 @@ const graphEdge = z.object({
   origin: z.enum(['extracted', 'manual', 'quote']),
 })
 
+const workSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  doi: z.string().nullable(),
+  pmid: z.string().nullable(),
+  articleLink: z.string().nullable(),
+  originalUrl: z.string().nullable(),
+  referenceIds: z.array(z.string()),
+  cites: z.number(),
+  citedBy: z.number(),
+})
+
+const linkPage = z.object({
+  total: z.number(),
+  more: z.boolean(),
+  items: z.array(
+    z.object({
+      work: workSchema,
+      matched: z.boolean(),
+      label: z.string(),
+      entry: z.string(),
+      page: z.number(),
+      citedIn: z.string(),
+      mentions: z.array(z.object({ page: z.number(), marker: z.string(), passage: z.string().nullable() })),
+    }),
+  ),
+})
+
+const wholeNumber = z.string().regex(/^\d{1,6}$/)
+
 export const contract = {
   status: {
     method: 'GET',
@@ -147,13 +177,16 @@ export const contract = {
     method: 'GET',
     path: '/search',
     query: z.object({
-      q: z.string().min(1),
+      q: z.string().trim().min(1),
       limit: z.string().optional(),
+      collection: z.enum(['references', 'notes', 'handbook']).optional(),
+      offset: z.string().regex(/^\d{1,2}$/).optional(),
     }),
     output: z.object({
       query: z.string(),
       engine: z.literal('qmd'),
       hits: z.array(hitSchema),
+      more: z.boolean(),
       index: indexSchema,
     }),
     errors: { search_unavailable: 503 },
@@ -256,6 +289,25 @@ export const contract = {
     }),
     errors: { not_found: 404 },
   },
+  referenceSearch: {
+    method: 'GET',
+    path: '/reference-graph',
+    query: z.object({
+      q: z.string().max(1000).optional(),
+      missing: z.enum(['true', 'false']).optional(),
+      offset: wholeNumber.optional(),
+      limit: wholeNumber.optional(),
+    }),
+    output: z.object({ works: z.array(workSchema), total: z.number(), more: z.boolean(), skipped: z.number() }),
+    errors: {},
+  },
+  referenceLinks: {
+    method: 'GET',
+    path: '/reference-graph/links',
+    query: z.object({ id: z.string().min(1), offset: wholeNumber.optional(), limit: wholeNumber.optional() }),
+    output: z.object({ work: workSchema, cites: linkPage, citedBy: linkPage }),
+    errors: { not_found: 404 },
+  },
   createNote: {
     method: 'POST',
     path: '/notes',
@@ -304,4 +356,6 @@ export const readContract = {
   project: contract.project,
   projects: contract.projects,
   reference: contract.reference,
+  referenceSearch: contract.referenceSearch,
+  referenceLinks: contract.referenceLinks,
 } as const satisfies ContractDef

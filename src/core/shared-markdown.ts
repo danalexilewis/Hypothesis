@@ -143,7 +143,9 @@ export async function prepareSharedMarkdown(root: string, kind: 'paper' | 'note'
   const reportedFormat = doc.method === 'local-text' ? parsed.data.sourceFormat : parsed.data.reported_source_format
   const sourceFormat = typeof reportedFormat === 'string' && ['pdf', 'markdown', 'text', 'docx'].includes(reportedFormat) ? reportedFormat as SharedMarkdown['sourceFormat'] : undefined
   if (unpaged && sourceFormat !== 'markdown' && sourceFormat !== 'text' && sourceFormat !== 'docx') throw unsafe()
-  const citation = citationForShare(parsed.data.citation)
+  // Keep the original wire allowlist. Local identifiers and retrieval metadata stay here.
+  const local = parsed.data.citation as ApprovedCitation | undefined
+  const citation = local === undefined ? undefined : citationForShare({ url: local?.url, source: local?.source, publishedAt: local?.publishedAt })
   const body = unpaged ? unpagedSourceText(parsed.body, doc.method) : parsed.body.slice(start)
   const bytes = encodeSharedMarkdown({ kind, title, body, sourceSha256, ...(sourceFormat ? { sourceFormat } : {}), ...(citation ? { citation } : {}) })
   return { title, bytes, name: 'paper.md' }

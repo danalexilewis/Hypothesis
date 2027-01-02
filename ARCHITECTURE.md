@@ -114,7 +114,53 @@ The @ picker searches titles, quoted passages and DOI citations locally. It save
 
 `buildGraph` writes `library/graph.json`. Study nodes come from the manifest. A DOI becomes a citation node. Other source links point at the recorded target. A note links to the papers it quotes or cites and the items it mentions. Legacy projects are excluded from the active graph.
 
+### Numbered references
+
+The Library results and the References view of the graph use a separate versioned cache in `library/reference-graph.json`. The graph builder parses approved text locally, skips unverifiable and peer projections, and distinguishes DOI metadata from bibliography entries. DOI and PMID associations must be unambiguous. Identical bytes and confirmed copies contribute one representative bibliography per citing work. Markers in brackets resolve against numbered entries. Page-local UTF-16 offsets refer to the same text used by the reader. The reader checks the original bytes and selected span before highlighting.
+
+The cache rebuilds from the manifest and text projections on a miss or change. It can be removed without altering sources. The local UI stores confirmed matches separately in `library/reference-matches.json`, bound to both source versions. Corrections apply to the References view and search, outside QMD and MCP. The original graph still includes notes and general DOI links. Its neighbour counts do not measure in-text citations.
+
+### Crossref matches
+
+For an unresolved entry without a DOI or PMID, the UI suggests editable bibliographic fields locally. An explicit search sends only the screened title, author and year to the public Crossref works endpoint. Results are limited to five candidates. The local process holds each candidate for 15 minutes, bound to the library, entry and citing source digest.
+
+Confirmation under the library mutation lock adds the chosen DOI and title to the optional crossref list in version 1 of `library/reference-matches.json`. The UI combines a confirmed work with other entries for that DOI. Desktop lookup, offline approval and review actions use the resolved work list. The extracted graph and MCP views retain their original evidence. Undo removes only that decision. It does not delete a paper imported separately.
+
+### Finding and reviewing cited works
+
+**Find article** uses the one-off search after confirmation, with only the selected DOI or PMID as search terms. A unique, compatible identifier match enables public PDF retrieval. The offline route looks up the missing work in the local graph and uses its identifiers when the researcher approves a screened local PDF. Both routes use the existing import gate and QMD update. Neither sets a review decision.
+
+The local UI reads `library/reference-reviews.json` separately from the graph. The review API serializes writes under the library mutation lock and checks the submitted revision. Each record holds a work ID, a digest of the question, the decision, its timestamp and one undo step. Search text is normalized to NFC with collapsed whitespace and lower case. The empty question represents library-wide review. Following a paper’s bibliography carries the question along. An unambiguous PMID alias preserves an earlier decision when a DOI becomes available.
+
+A check verifies the primary copy against the retained bytes and records its source digest and file stamp. A changed stamp triggers verification on read. Missing or different bytes require another check. The private file is outside the indexed content tree, shared Markdown, exports and MCP. Include it in backups. Rebuilding the reference cache leaves it intact.
+
+### Portable article links
+
+The reader’s **Copy article link** action and the agent’s `referenceSearch` and `referenceLinks` results identify an article by DOI, PMID or source fingerprint. For example, `hypothesis://article/doi/10.52202/079017-1601?page=7` requests page 7 in the local edition. This is a navigation hint. Exact citation jumps still use the source hash and passage checks.
+
+The desktop shell buffers startup and subsequent article URLs until its authenticated local server is ready. Both OS events and links pasted into Findings use the same local JSON action. Only a validated article identifier and optional page number are accepted. The server chooses the reader or Findings destination. Opening a local copy requires no online lookup. The link grants no access to another person’s files.
+
+A missing DOI or PMID first checks the review queue. Europe PMC can supply a matching record and Crossref can supply a missing DOI title. An unresolved identifier still yields a review item. On a matching public PMC finding the app attempts a bounded preview. The normal screening, preview token and explicit approval checks apply. A fingerprint alone stays local and can match an incoming private share. Reported peer identifiers remain unverified. No peer connection, public share or paid download starts from an article URL.
+
+### Desktop research sources
+
+Settings writes per-provider encrypted records under the desktop profile’s services/research directory using Electron safeStorage. Account details stay in the desktop process after entry. No key is shared across profiles. A saved-source search first checks the work against the private reference graph. The desktop contacts Unpaywall or OpenAlex directly, retains short-lived selection IDs and returns display metadata. The renderer never supplies download destinations. Direct previews support approved deposit paths at White Rose, UCL, Kent and Reading, plus the OpenAlex content endpoint. Legacy White Rose paths are normalized before the request. Requests reject redirects.
+
+The primary DOI search in Find article also checks CORE in parallel through the local /api/research/core route, including when there are no saved providers. Only the DOI goes to CORE. The route requests metadata anonymously, verifies the DOI and checks any supplied PMID for conflicts locally. It constructs CORE record and reader links from numeric IDs. An ambiguous or failed response leaves the other sources available. CORE downloads use the browser and the normal local approval flow.
+
+The private child channel transfers the chosen PDF as base64 for local screening. Approval consumes a preview token. Only a successful import can store the original bytes, canonical identifier link, source host, provider, edition, licence and retrieval date. This flow adds no public endpoints or MCP tools. The research-access desktop smoke test uses a disposable profile and intercepted provider responses.
+
+### University access and the retry list
+
+Settings → Research sources accepts a public HTTPS library homepage. Desktop stores it separately from keys in the profile’s `services/university-library.txt` so changing the local server port or library preserves the link. The browser version uses origin-local storage. Both validate the address on read and write. The user opens it in the browser with no citation, referrer, cookies from Hypothesis or automated loan request. PDFs return through the local preview and approval flow.
+
+`POST /api/reference-access` saves or removes an identifier under the library mutation lock. Saving requires a currently missing, resolved reference. The private `library/reference-access.json` stores one work ID and save time per entry. Include it in backups. Views resolve current DOI and PMID aliases, exclude available papers and apply the active citation scope and review filter. A committed PDF import clears matching entries inside its existing lock, independently of QMD availability. Damaged retry storage cannot undo an approved import. Preview and refusal leave the list alone. No scheduler, sharing payload or MCP tool uses it.
+
 ## Discovery and scheduled search
+
+**Find new papers** calls `POST /api/research` only on explicit submission. It requests up to 25 items per selected provider without the weekly date window. Screened results combine compatible DOI or PMID matches and rank by title phrase, distinct term coverage and publication date. A bounded in-memory lookup retains selection metadata for up to 15 minutes. Both PDF approval routes use that lookup for citation details. This path writes no findings or schedules. Only saving the proposed searches in Saved searches changes the registry. The reader and legacy imports continue to accept citations without identifiers.
+
+
 
 Saved searches are configured in `watch/registry.json`. `hypothesis watch` runs enabled searches and writes each run to `ingestion/<UTC stamp>/`; `ingestion/latest.json` identifies the latest completed run. PubMed uses ESummary for citation details and EFetch for available abstracts. Feed summaries remain labelled as such. A failed abstract fetch leaves the abstract missing. Search results are staged metadata, not imported papers.
 

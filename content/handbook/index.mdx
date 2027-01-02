@@ -3,6 +3,60 @@ title: Help
 description: Read a paper, keep a passage and plan a follow-up.
 ---
 
+## Find papers for a question
+
+Search the [Library](/) for keywords. Choose **Papers**, **Notes** or **Help** to rank that collection on its own. Select a page link to read the matching passage. **Back to results** returns to the same search. If QMD is unavailable, you can still search paper titles.
+
+Choose **Find new papers** to look beyond your library. Edit the terms, select PubMed or Europe PMC or both, then choose **Search online**. Each source can return up to 25 papers. Check which terms matched the title or abstract. **Save this search** opens a draft for review. Choose **Save searches** to include it in future runs.
+
+Choose **Get full text** to preview a public PDF or select a local copy. Check that the paper matches the article before approval. After import, Hypothesis searches Papers with your online terms. If indexing fails, retry from the search page without importing the PDF again.
+
+## Follow references
+
+After searching the Library, look under **References in these results**. The first missing work is the one cited by the most distinct papers on the current page. Library-wide counts break ties. Open [Cited works](/graph?view=references) for the whole library.
+
+**See where it’s cited** lists the citing papers. Select a reference number to check the bibliography or a marked sentence to open the exact citation. A paper can cite a work several times. The paper counts once, and each resolved marker counts as a mention. A bibliography entry without a matching marker shows **Locations unavailable**.
+
+**Missing** means Hypothesis found an identifier but could not connect it to a local work. **Needs matching** means the entry has no reliable identity. Open it to confirm a library paper. To reverse that decision, find the paper under **In library**, expand its citations and choose **Undo match**.
+
+Coverage is limited to numbered bibliographies and square-bracket markers. Text split across pages, author–year references, superscripts and missing identifiers can leave gaps. Check the original paper before relying on a count.
+
+### Identify an incomplete citation
+
+Under **Needs matching**, choose **Find DOI**. Check the suggested article title, author and year. Only the title is required. **Search Crossref** sends those fields to the public service. It uses no account or saved email. Conflicting identifiers require manual matching.
+
+Compare each candidate with the original citation. Check the venue and any preprint, version or retraction warnings. If nothing fits, edit the fields or close the search. Choose **Confirm DOI** only for the version you recognise. A confirmed work opens under **In library** or **Missing**, where **Find article** can look for a copy.
+
+To reverse a decision, expand **See where it’s cited** and choose **Undo DOI match** beside the original entry. This leaves any imported paper in your library. The original bibliography stays intact.
+
+### Use your university library
+
+In **Settings → Research sources**, enter your library’s public HTTPS homepage in **Library website**, then choose **Save library link**. Use the homepage you would bookmark before signing in. Leave out personal links, sign-in details, query strings and fragments. You can edit or remove it in Settings.
+
+In **Missing → Find article**, choose **Open university library**. Search for the displayed DOI or PMID and sign in through your browser. Hypothesis sends no citation details to the library. If you download a permitted PDF, return to **Choose a local PDF**, check the citation and preview, then choose **Add to library**.
+
+### Return to a paper you couldn’t access
+
+Choose **Retry later** under **Find article**. Use [Graph → References → Retry list](/graph?view=references&filter=retry) to return to all pending papers in your library. Search results show the subset cited by papers on that page. Choose **Find article** again to check sources or remove an entry. No background search runs and Hypothesis never submits a loan request.
+
+Approving a matching PDF removes the paper from the retry list. A preview, cancellation or refusal leaves it there. **Review later** is a separate decision about reading a paper for the current research question.
+
+### Find and check a cited paper
+
+Under **Missing**, choose **Find article**. **Search by identifier** checks PubMed and Europe PMC. A DOI search also checks CORE without an account. If CORE finds one matching record, open it to check the edition. When a reader link is available, you can read the paper on CORE. To add a permitted download, use **Choose a local PDF**.
+
+For additional desktop sources, open **Settings → Research sources** once. Enter your contact email for Unpaywall or your own OpenAlex key and choose **Test and save**. The app encrypts each connection for this computer’s user profile and reuses it after restart. If secure storage is locked, unlock it and try again. Replace or disconnect a source in Settings. To revoke a key, use the provider’s website.
+
+With connections saved, **Search for copies** checks the connected sources and includes CORE for DOIs. You can still try PubMed and Europe PMC separately. Unpaywall needs a DOI and receives your saved email. Compare the version and licence at each location. Select a copy to preview it. Downloading from the OpenAlex cache may spend prepaid credit. Direct preview works on selected links from White Rose, UCL, Kent, Reading and the OpenAlex cache. For other locations, open the source and use **Choose a local PDF**.
+
+**Search by identifier** sends the displayed DOI or PMID to PubMed and Europe PMC. If there’s a unique match, choose **Find public PDF** to preview a copy. You can also choose a local PDF without searching online. Compare the paper with the citation before approval, especially when attaching an identifier to your own file.
+
+After approval, the receipt shows whether QMD indexed the paper. Choose **Open paper** to read it, then **Mark as checked** when you’ve assessed it for the question shown. Adding or opening a paper leaves its review status alone. If the paper has a numbered bibliography, **Follow this paper’s references** continues with the same question.
+
+Use **Review later** to set a paper aside. Filter by **Unchecked**, **Later** or **Checked** and combine that with **Missing** or **In library**. **Undo** reverses the most recent decision for that work and question. A changed copy needs a new check.
+
+Your search words define the question. Capitalization and extra spaces don’t matter. **Whole library** expands the list while keeping that question. Opening **Citation graph → References** directly gives you a separate library-wide review list.
+
 ## Review new findings
 
 Choose [Findings](/?view=findings) in the Library bar to review results from [saved searches](/searches). Select a finding to read its abstract and open the source. Choose **Review** to move through the stack. Swipe left or use Left for later, swipe up or use Up to reject, and swipe right or use Right to open **Add paper**. You can undo the last later or reject action. Findings without an abstract are labelled; citation details and feed summaries are separate.

@@ -97,7 +97,7 @@ export async function qmdUpdate(root: string): Promise<void> {
   await runQmd(['--index', 'hypothesis', 'update'], { timeout: 180_000 })
 }
 
-export async function qmdSearch(query: string, limit: number, collection?: 'references'): Promise<QmdHit[]> {
+export async function qmdSearch(query: string, limit: number, collection?: 'references' | 'notes' | 'handbook'): Promise<QmdHit[]> {
   const result = await runQmd(['--index', 'hypothesis', 'search', query, '--json', '-n', String(limit),
     ...(collection ? ['-c', collection] : [])], {
     timeout: 60_000,
@@ -119,7 +119,6 @@ export function parseQmdJson(stdout: string): QmdHit[] {
     const title = String(record.title ?? record.docid ?? file)
     const snippet = String(record.snippet ?? record.context ?? record.body ?? '')
     const score = typeof record.score === 'number' ? record.score : Number(record.score ?? 0)
-    const pageMatch = /Page (\d+)/.exec(snippet)
     return {
       title,
       href: hrefFor(collection, file, title),
@@ -127,9 +126,24 @@ export function parseQmdJson(stdout: string): QmdHit[] {
       score: Number.isFinite(score) ? score : 0,
       collection,
       file,
-      page: pageMatch ? Number(pageMatch[1]) : null,
+      page: snippetPage(snippet, record.line),
     }
   }).filter((hit) => hit.collection !== 'projects')
+}
+
+function snippetPage(snippet: string, line: unknown): number | null {
+  // QMD's context can include the next page heading after the matched line.
+  const start = /^@@ -(\d+),/.exec(snippet)
+  if (start && typeof line === 'number') {
+    const count = line - Number(start[1]) + 1
+    if (count < 1) return null
+    const throughMatch = snippet.split('\n').slice(1, count + 1)
+    if (throughMatch.length !== count) return null
+    const heading = throughMatch.reverse().find(text => /^## Page \d+\s*$/.test(text))
+    return heading ? Number(heading.slice(8)) : null
+  }
+  const headings = [...snippet.matchAll(/^## Page (\d+)\s*$/gm)]
+  return headings.length === 1 && snippet.trimStart().startsWith('## Page ') ? Number(headings[0][1]) : null
 }
 
 function cleanPath(file: string): string {

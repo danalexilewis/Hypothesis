@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { withLibraryMutation } from './library-mutation'
+import { clearAccess } from './reference-access'
 import { importPdf } from './import'
 import { reindex } from './library'
 import { screenPdfBytes } from './preview'
@@ -54,6 +55,8 @@ async function ingest(root: string, bytes: Buffer, approvedTitle: string | undef
     manifest.documents[imported.document.id] = imported.document
     await saveManifest(root, manifest)
     committed = true
+    // Approval makes the work available even if indexing subsequently needs a retry.
+    if (approvedCitation?.doi || approvedCitation?.pmid) await clearAccess(root, approvedCitation)
     await saveFailures(root, failures.filter(failure => failure.pdfPath !== destination))
     await saveReceipts(root, [imported.receipt, ...(await loadReceipts(root))])
     if (imported.wrote) await reindex(root, 'import', now)

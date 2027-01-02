@@ -11,3 +11,10 @@ contextBridge.exposeInMainWorld('hypothesisDesktop', {
   mcpStatus: () => ipcRenderer.invoke('hypothesis:mcp-status'),
   setMcp: enabled => ipcRenderer.invoke('hypothesis:mcp-set', enabled),
 })
+
+contextBridge.exposeInMainWorld('hypothesisResearch', {
+  libraryLink: (action,value) => ipcRenderer.invoke('hypothesis:library-link',action,value),
+  settings: (action,provider,value) => ipcRenderer.invoke('hypothesis:research-settings',action,provider,value),
+  lookup: (target,sources) => ipcRenderer.invoke('hypothesis:research-lookup',target,sources),
+  pdf: (action,id) => ipcRenderer.invoke('hypothesis:research-pdf',action,id),
+})

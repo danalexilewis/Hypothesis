@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "LiveShip   /   A research walkthrough",
+  "columns": 2,
+  "steps": [
+    {
+      "caption": "Define what better means",
+      "frame": {
+        "file": "1.png"
+      }
+    },
+    {
+      "caption": "Separate instructions from enforcement",
+      "frame": {
+        "file": "2.png"
+      }
+    },
+    {
+      "caption": "Trace an actual citation",
+      "frame": {
+        "file": "3.png"
+      }
+    },
+    {
+      "caption": "Check the paper and version",
+      "frame": {
+        "file": "4.png"
+      }
+    },
+    {
+      "caption": "Read the measured difference",
+      "frame": {
+        "file": "5.png"
+      }
+    },
+    {
+      "caption": "Design a controlled test",
+      "frame": {
+        "file": "6.png"
+      }
+    }
+  ]
+}

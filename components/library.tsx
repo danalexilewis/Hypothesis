@@ -1,13 +1,13 @@
 'use client'
-import { PageBar, BackLink, ViewSwitch } from './page-bar'
+import { PageBar, ViewLinks } from './page-bar'
 import Link from 'next/link'
 import { useState, useEffect, type ReactNode } from 'react'
 import { todoUrl } from '@/src/core/links'
 import { Icon, Book } from './icon'
-import { resultSnippet, resultUrl } from './passages'
+import { resultSnippet, resultUrl, searchParamsFor } from './passages'
 
 type Paper = { id: string; title: string; updatedAt: string; method: string }
-type Hit = { title: string; snippet: string; collection: string; href: string; page: number | null }
+type Hit = { title: string; snippet: string; collection: string; href: string; page: number | null; passage?: string }
 
 function PaperIcon() {
   return (
@@ -106,16 +106,10 @@ const labels: Record<string, string> = {
   handbook: 'Help',
 }
 function Highlight({ text, q }: { text: string; q: string }) {
-  const i = text.toLowerCase().indexOf(q.toLowerCase())
-  return i < 0 ? (
-    text
-  ) : (
-    <>
-      {text.slice(0, i)}
-      <mark>{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
-    </>
-  )
+  const terms = new Set(q.toLowerCase().match(/[\p{L}\p{N}]+/gu))
+  return text
+    .split(/([\p{L}\p{N}]+)/gu)
+    .map((part, index) => (terms.has(part.toLowerCase()) ? <mark key={index}>{part}</mark> : part))
 }
 
 export function Results({
@@ -123,49 +117,64 @@ export function Results({
   query,
   children,
   failed,
+  scope,
+  offset,
+  more,
 }: {
   hits: Hit[]
   query: string
   children: ReactNode
   failed?: boolean
+  scope?: string
+  offset: number
+  more: boolean
 }) {
-  const [filter, setFilter] = useState('')
-  const shown = (key: string) => hits.filter((h) => !key || h.collection === key)
-  const keys = ['', ...Object.keys(labels).filter((key) => shown(key).length)]
-  const active = keys.includes(filter) ? filter : ''
-  const options = keys.map((key) => `${labels[key] ?? 'All'} (${shown(key).length})`)
+  const url = (scope?: string, offset?: number) => '/' + searchParamsFor(query, { scope, offset })
   return (
     <>
       <PageBar>
-        {keys.length > 2 ? (
-          <ViewSwitch
-            label="Filter results"
-            options={options}
-            value={options[keys.indexOf(active)]}
-            onChange={(option) => setFilter(keys[options.indexOf(option)])}
-          />
-        ) : (
-          <BackLink href="/">Library</BackLink>
-        )}
+        <ViewLinks
+          label="Filter results"
+          current={url(scope)}
+          links={[
+            ['All', url()],
+            ['Papers', url('references')],
+            ['Notes', url('notes')],
+            ['Help', url('handbook')],
+          ]}
+        />
       </PageBar>
       <main className="wrap">
         {children}
-        {!hits.length && !failed && (
+        {hits.length > 0 && (
+          <p className="meta">
+            {failed ? 'Title matches' : 'QMD · ' + (labels[scope ?? ''] || 'All collections')} · {offset + 1}–
+            {offset + hits.length}
+            {offset + hits.length === 100 && ' · Showing the first 100 matches'}
+          </p>
+        )}
+        {!hits.length && (!failed || !scope || scope === 'references') && (
           <section className="empty">
-            <h2>No matches</h2>
+            <h2>{failed ? 'No matching paper titles' : 'No matches'}</h2>
             <p>Try a shorter phrase or check the spelling.</p>
             <Link href="/references">Browse sources</Link>
           </section>
         )}
-        {shown(active).map((hit, i) => (
-          <article className="result" key={hit.href + i}>
-            <Link href={resultUrl(hit, query)}>
+        {hits.map((hit, i) => (
+          <article
+            className="result"
+            id={hit.collection === 'references' ? 'result-' + hit.href.slice('/references/'.length) : undefined}
+            key={hit.href + i}
+          >
+            <Link href={resultUrl({ ...hit, scope, offset }, query)}>
               <h2>
                 <Highlight text={hit.title} q={query} />
               </h2>
-              <p>
-                <Highlight text={resultSnippet(hit)} q={query} />
-              </p>
+              {resultSnippet(hit) && (
+                <p>
+                  <Highlight text={resultSnippet(hit)} q={query} />
+                </p>
+              )}
               <span className="action">
                 {hit.collection === 'references'
                   ? hit.page
@@ -184,6 +193,20 @@ export function Results({
             )}
           </article>
         ))}
+        {(offset > 0 || more) && (
+          <nav className="row" aria-label="Result pages">
+            {offset > 0 && (
+              <Link className="action" href={url(scope, offset - 20)}>
+                ← Previous results
+              </Link>
+            )}
+            {more && (
+              <Link className="action" href={url(scope, offset + 20)}>
+                Next results →
+              </Link>
+            )}
+          </nav>
+        )}
       </main>
     </>
   )

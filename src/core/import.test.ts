@@ -315,7 +315,7 @@ it('updates approved citation and title without changing the study body or versi
   const yaml = (await import('yaml')).stringify(parsed.data, { lineWidth: 0, sortMapEntries: true }).trimEnd()
   await writeFile(first.document!.markdownPath, `---\n${yaml}\n---\n${parsed.body}`)
   const manifest = { version: 1 as const, documents: { [first.document!.id]: first.document! } }
-  const citation = { url: 'https://example.org/paper', source: 'Example Journal', publishedAt: '2024-01-02' }
+  const citation = { url: 'https://example.org/paper', doi: '10.1234/study', pmid: '123', source: 'Example Journal', publishedAt: '2024-01-02' }
   const updated = await importPdf({ ...common, manifest, approvedTitle: 'Approved title', approvedCitation: citation, layout: async () => { throw new Error('should not reassemble') } })
   const after = parseFrontmatter(await readFile(first.document!.markdownPath, 'utf8'))!
   expect(after.body).toBe(parsed.body)
@@ -342,6 +342,8 @@ it.each([
   { url: 'https://example.org/Clinic%20letter' },
   { url: 'https://example.org', source: 'MRN ABC123' },
   { url: 'https://example.org', publishedAt: 'x'.repeat(101) },
+  { url: 'https://example.org', doi: 'not a DOI' },
+  { url: 'https://example.org', pmid: '12-34' },
 ])('rejects unsafe approved citation fields without writing', async (approvedCitation) => {
   const root = await tempRoot()
   const pdf = path.join(root, 'paper.pdf')

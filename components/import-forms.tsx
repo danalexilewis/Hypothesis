@@ -3,7 +3,7 @@
 import { PageBar, ViewSwitch } from './page-bar'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Icon } from './icon'
 import { RemotePaper } from './remote-paper'
 import { TextImport } from './text-import'
@@ -52,8 +52,10 @@ export function ImportPageViews({ history, children, showHistory, finding }: {
   </>
 }
 
-export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; canRepair: boolean; discovery?: Discovery }) {
+export function ImportForms({ inbox, canRepair, discovery, research }: { inbox: boolean; canRepair: boolean; discovery?: Discovery; research?: { key?: string; workId?: string; title: string; onAdded: (id: string | null) => void } }) {
   const router = useRouter()
+  const chooseId = useId()
+  const previewId = useId()
   const [desktop, setDesktop] = useState(false)
   const [folder, setFolder] = useState('')
   const [folderEdit, setFolderEdit] = useState('')
@@ -99,6 +101,7 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
 
   useEffect(() => {
     setDesktop(Boolean(window.hypothesisDesktop?.choosePdf))
+    if (research) return
     void request({ action: 'folder' }).then(result => { setFolder(result.folder); setFolderEdit(result.folder) }).catch(() => undefined)
     void refresh()
     const timer = window.setInterval(() => {
@@ -114,7 +117,7 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
 
   function select(candidate: Candidate) {
     setSelected(candidate)
-    setTitle(discovery?.title || candidate.title || '')
+    setTitle(research?.title || discovery?.title || candidate.title || '')
     setMessage('')
     setAdded(null)
   }
@@ -155,13 +158,14 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
     if (!selected) return
     setBusy(true); setMessage('Adding and indexing the paper…')
     try {
-      const result = await request({ action: 'approve', token: selected.token, title, discovery: discovery?.key }) as
+      const result = await request({ action: 'approve', token: selected.token, title, discovery: discovery?.key, researchKey: research?.key, workId: research?.workId }) as
         | { status: 'approved'; result: { decision: string; id: string | null; detail: string }; reviewSaved: boolean }
         | Exclude<Reply, Candidate>
       if (result.status !== 'approved') { setSelected(null); setMessage(result.message); return }
       if (!['study', 'unchanged'].includes(result.result.decision)) {
         setSelected(null); setMessage(result.result.detail || 'The paper could not be added.'); return
       }
+      if (research) { research.onAdded(result.result.id); setSelected(null); setMessage('Opening library results…'); return }
       setAdded(result.result.id)
       setCandidates(current => current.filter(item => item.token !== selected.token))
       setSelected(null)
@@ -194,8 +198,8 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
       </>}
     </section>}
 
-    <section className={styles.panel} aria-labelledby="choose-paper">
-      <h2 id="choose-paper">Choose a PDF</h2>
+    <section className={styles.panel} aria-labelledby={chooseId}>
+      <h2 id={chooseId}>Choose a PDF</h2>
       <p>Preview the paper first. It is added only when you approve it.</p>
       {desktop ? <button type="button" onClick={() => void choosePdf()} disabled={busy} title="Choose a PDF from your computer"><Icon name="plus" /> Choose PDF</button>
         : <form className={styles.inline} onSubmit={event => { event.preventDefault(); void preview(file) }}>
@@ -205,29 +209,32 @@ export function ImportForms({ inbox, canRepair, discovery }: { inbox: boolean; c
       {inbox && desktop ? <button type="button" className="secondary" onClick={() => void window.hypothesisDesktop?.openPapers()} title="Open the folder containing your library PDFs"><Icon name="folder" /> Open Papers folder</button> : null}
     </section>
 
-    {selected && <section ref={previewPanel} tabIndex={-1} className={styles.preview} aria-labelledby="preview-title">
-      <div className={styles.previewHeader}><div><p className={styles.label}>Ready to review</p><h2 id="preview-title">Preview paper</h2></div><button type="button" className="secondary" onClick={() => setSelected(null)}>Close</button></div>
+    {selected && <section ref={previewPanel} tabIndex={-1} className={styles.preview} aria-labelledby={previewId}>
+      <div className={styles.previewHeader}><div><p className={styles.label}>Ready to review</p><h2 id={previewId}>Preview paper</h2></div><button type="button" className="secondary" onClick={() => setSelected(null)}>Close</button></div>
       <label>Title<input className="field" value={title} onChange={event => setTitle(event.target.value)} maxLength={1000} placeholder="Untitled paper" /></label>
-      {discovery && <p className={styles.meta}>PDF metadata title: {selected.title || 'Not available'}</p>}
+      {(discovery || research) && <p className={styles.meta}>PDF metadata title: {selected.title || 'Not available'}</p>}
       <p className={styles.meta}>{selected.pages} page{selected.pages === 1 ? '' : 's'} · Full PDF screened</p>
       <h3>Abstract</h3><p className={styles.abstract}>{selected.abstract || 'No labelled abstract was found in this PDF.'}</p>
       <p className={styles.meta}>Automatic screening can miss sensitive details. Only add published papers that contain no patient records.</p>
+      {research && <p>Confirm this PDF matches the selected article before adding its citation details.</p>}
       <button type="button" onClick={() => void approve()} disabled={busy}>Add to library</button>
     </section>}
 
+    {!research && <>
     <TextImport />
     <section className={styles.panel} aria-labelledby="downloads-heading">
       <div className={styles.previewHeader}><div><h2 id="downloads-heading">Downloads to review</h2><p>New PDFs appear here automatically. Choose one to preview it.</p></div><button type="button" className="secondary" onClick={() => void refresh()} disabled={busy} title="Check this folder for PDFs">Refresh</button></div>
       {folder && <p className={styles.meta}>Watching: {folder}</p>}
       {desktop ? <button type="button" className="secondary" onClick={() => void chooseFolder()} disabled={busy}>Choose folder</button>
         : <form className={styles.inline} onSubmit={event => { event.preventDefault(); void saveFolder(folderEdit) }}><label>Downloads folder<input className="field" value={folderEdit} onChange={event => setFolderEdit(event.target.value)} /></label><button disabled={busy}>Use folder</button></form>}
-      {candidates.length ? <div className={styles.list}>{candidates.map(candidate => <button type="button" className={styles.row} key={candidate.token} onClick={() => select(candidate)}>
+      {candidates.length ? <div className={styles.list}>{candidates.map(candidate => <button type="button" data-private className={styles.row} key={candidate.token} onClick={() => select(candidate)}>
         <span><strong>{candidate.title || 'Untitled PDF'}</strong><small>{candidate.pages} page{candidate.pages === 1 ? '' : 's'}{candidate.modifiedAt ? ` · ${new Date(candidate.modifiedAt).toLocaleDateString()}` : ''}</small></span><span aria-hidden="true">→</span>
       </button>)}</div> : !busy && <p className={styles.meta}>No readable PDFs are waiting in this folder.</p>}
       {unavailable > 0 && <p className={styles.meta}>{unavailable} file{unavailable === 1 ? '' : 's'} could not be previewed. Their details are hidden.</p>}
       {nextOffset !== null && <button type="button" className="secondary" disabled={busy} onClick={() => void refresh(true, nextOffset)}>Load more</button>}
     </section>
 
+    </>}
     {canRepair && <p>Repair sends eligible scans to an external transcription service. Review them first. <button className="secondary" type="button" disabled={busy} onClick={() => void repair()}>Repair scans</button></p>}
     {message && <p role="status" className="banner">{message} {added && <> <Link href={'/references/' + added}>Open paper</Link></>}</p>}
   </div>

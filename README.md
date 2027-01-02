@@ -2,6 +2,20 @@
 
 A local library for published research. Read papers, build a personal notebook and track follow-up work. Quotes link back to the exact words on the original page.
 
+## Open articles from chat
+
+Choose **Copy article link** in a paper, or use the `articleLink` returned by the agent’s `referenceSearch` and `referenceLinks` tools. For example, `hypothesis://article/doi/10.52202/079017-1601?page=7` requests page 7 of the recipient’s copy. Page numbers may differ across editions.
+
+Launch the packaged app once to enable links. If a chat blocks custom schemes, paste the Hypothesis link or the public DOI or PubMed URL into the library search bar and press Enter. Each library resolves the DOI or PMID locally first. For a missing work Hypothesis looks up the identifier in Europe PMC, then Crossref for missing DOI metadata, and opens a finding for review. When a public PMC PDF is available, Hypothesis screens it before showing a preview. Approval is required to add and index it.
+
+Without a publication identifier, the link uses the original file’s SHA-256 fingerprint. It can match an identical local file or a source reported by a peer. It cannot retrieve private files from the sender. Peer copies remain labelled unverified.
+
+## Research sources
+
+Choose **Find article** on a missing reference and start a DOI search. Hypothesis checks [CORE](https://core.ac.uk/) automatically alongside the sources shown. No CORE account or API key is needed. Open the linked record or reader to check the edition. Download a permitted copy and choose the local PDF for review.
+
+**v1 release reminder** — Contact [CORE](https://core.ac.uk/about#contact) when Hypothesis reaches v1 to confirm licensing, attribution and usage limits for a distributed research discovery app. [Section 3 of CORE’s terms](https://core.ac.uk/terms) addresses developers of discovery tools. Public API access alone does not establish permission for distribution.
+
 ## Desktop app
 
 Download the archive for your computer and extract it completely. The app includes Electron, PDF conversion and qmd keyword search. You can work offline without Strata or a separate runtime installation.

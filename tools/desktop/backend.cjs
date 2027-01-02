@@ -52,6 +52,7 @@ async function start() {
   server.listen(0, '127.0.0.1')
   await require('node:events').once(server, 'listening')
   const control = mcpControl(startMcp, root, state)
+  require('./research-pdf.cjs').listenForResearchPdfs(root)
   const health = await control.init()
   process.on('message', async message => {
     if (message?.kind !== 'mcp-control') return

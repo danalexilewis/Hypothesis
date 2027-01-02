@@ -106,6 +106,15 @@ async function importPdfInner(input: ImportPdfInput): Promise<ImportResult> {
       const markdown = await readFile(existing.markdownPath, 'utf8')
       const parsed = parseFrontmatter(markdown)
       if (!parsed) throw new Error('The existing study frontmatter could not be read.')
+      if (input.approvedCitation?.provider && parsed.data.citation) {
+        const previous = parsed.data.citation as ApprovedCitation
+        const next = input.approvedCitation
+        // A second download of identical bytes cannot silently reassign a reviewed copy.
+        if ((previous.doi && previous.doi !== next.doi) || (previous.pmid && previous.pmid !== next.pmid) ||
+            (previous.version && previous.version !== 'unknown' && previous.version !== next.version)) {
+          throw new Error('The existing study has a different identifier or version.')
+        }
+      }
       const citationMatches = input.approvedCitation === undefined || sameCitation(parsed.data.citation, input.approvedCitation)
       if (title !== existing.title || title !== parsed.data.title || !citationMatches) {
         const data = { ...parsed.data, title, ...(input.approvedCitation ? { citation: input.approvedCitation } : {}) }
@@ -334,15 +343,30 @@ export function validateCitation(value: ApprovedCitation): ApprovedCitation {
     return trimmed
   }
   check(url, 2048)
+  const doi = check(value.doi, 193)?.toLowerCase()
+  const pmid = check(value.pmid, 12)
+  if (doi && !/^10\.\d{4,9}\/[a-z0-9._;()/:+-]{1,180}$/.test(doi)) throw invalid()
+  if (pmid && !/^\d{1,12}$/.test(pmid)) throw invalid()
   const source = check(value.source, 200)
   const publishedAt = check(value.publishedAt, 100)
-  return { url, ...(source ? { source } : {}), ...(publishedAt ? { publishedAt } : {}) }
+  const { provider, version } = value
+  if (provider !== undefined && provider !== 'unpaywall' && provider !== 'openalex') throw invalid()
+  if (version !== undefined && !['published', 'accepted', 'submitted', 'unknown'].includes(version)) throw invalid()
+  const retrievedAt = check(value.retrievedAt, 10)
+  if (retrievedAt && (!/^\d{4}-\d{2}-\d{2}$/.test(retrievedAt) || !Number.isFinite(Date.parse(retrievedAt)) || new Date(retrievedAt).toISOString().slice(0, 10) !== retrievedAt)) throw invalid()
+  const license = check(value.license, 32)?.toLowerCase()
+  if (license && !/^(?:cc0|cc-by(?:-nc)?(?:-nd|-sa)?|public-domain|publisher-specific-oa|other-oa)(?:-\d\.\d)?$/.test(license)) throw invalid()
+  return {
+    url, ...(doi && { doi }), ...(pmid && { pmid }), ...(source && { source }), ...(publishedAt && { publishedAt }),
+    ...(provider && { provider }), ...(version && { version }), ...(license && { license }), ...(retrievedAt && { retrievedAt }),
+  }
 }
 
 function sameCitation(previous: unknown, next: ApprovedCitation): boolean {
   if (!previous || typeof previous !== 'object') return false
   const record = previous as Record<string, unknown>
-  return record.url === next.url && record.source === next.source && record.publishedAt === next.publishedAt
+  return record.url === next.url && record.doi === next.doi && record.pmid === next.pmid && record.source === next.source && record.publishedAt === next.publishedAt &&
+    record.provider === next.provider && record.version === next.version && record.license === next.license && record.retrievedAt === next.retrievedAt
 }
 
 function slugFor(absolute: string, relativeTo: string | undefined, manifest: Manifest): string {

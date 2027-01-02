@@ -58,6 +58,8 @@ export interface Registry {
 }
 
 export interface StagedItem {
+  doi?: string
+  pmid?: string
   id: string
   title: string
   url: string
@@ -470,22 +472,37 @@ async function runFeed(search: FeedSearch, now: Date, fetchImpl: typeof fetch) {
   return selectFeedItems(parseFeed(xml), search, now)
 }
 
-async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
+export type ProviderPaper = StagedItem & { doi?: string; pmid?: string; authors?: string }
+
+export function normalizeDoi(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const doi = value.trim().replace(/^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, '')
+  return /^10\.\d{4,9}\/[A-Za-z0-9._;()/:+-]{1,180}$/.test(doi) ? doi.toLowerCase() : undefined
+}
+
+export async function lookupProvider(kind: 'pubmed' | 'europepmc', query: string, fetchImpl: typeof fetch) {
+  if (!query.trim() || query.length > 1000 || clinicalFindings(decodeForGate(query)).length) throw new Error('Invalid research query.')
+  const search = { query, retmax: 25 }
+  return kind === 'pubmed' ? runPubmed(search, fetchImpl) : runEuropePmc(search, fetchImpl, true)
+}
+
+async function runPubmed(search: { query: string; retmax: number; reldate?: number }, fetchImpl: typeof fetch) {
   const searchUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi')
   searchUrl.searchParams.set('db', 'pubmed')
   searchUrl.searchParams.set('retmode', 'json')
   searchUrl.searchParams.set('retmax', String(search.retmax))
-  searchUrl.searchParams.set('sort', 'pub_date')
-  searchUrl.searchParams.set('datetype', 'edat')
-  searchUrl.searchParams.set('reldate', String(search.reldate))
+  if (search.reldate) {
+    searchUrl.searchParams.set('sort', 'pub_date')
+    searchUrl.searchParams.set('datetype', 'edat')
+    searchUrl.searchParams.set('reldate', String(search.reldate))
+  }
   searchUrl.searchParams.set('term', search.query)
   searchUrl.searchParams.set('tool', 'lewis')
   const found = JSON.parse(await getAllowed(searchUrl.toString(), [PUBMED_HOST], fetchImpl)) as {
     esearchresult?: { idlist?: unknown }
   }
-  const ids = Array.isArray(found.esearchresult?.idlist)
-    ? found.esearchresult.idlist.filter((id): id is string => typeof id === 'string' && /^\d+$/.test(id))
-    : []
+  if (!Array.isArray(found.esearchresult?.idlist)) throw new Error('Invalid PubMed response.')
+  const ids = found.esearchresult.idlist.filter((id): id is string => typeof id === 'string' && /^\d{1,12}$/.test(id)).slice(0, search.retmax)
   if (ids.length === 0) return { staged: [], undated: 0, outsideWindow: 0, titleSkipped: 0 }
   const summaryUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi')
   summaryUrl.searchParams.set('db', 'pubmed')
@@ -495,7 +512,8 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
   const summary = JSON.parse(await getAllowed(summaryUrl.toString(), [PUBMED_HOST], fetchImpl)) as {
     result?: Record<string, unknown>
   }
-  const result = summary.result ?? {}
+  if (!summary.result) throw new Error('Invalid PubMed citations.')
+  const result = summary.result
   // EFetch is the source of abstracts; ESummary contains citation details only.
   const fetchUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi')
   fetchUrl.searchParams.set('db', 'pubmed')
@@ -503,7 +521,7 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
   fetchUrl.searchParams.set('id', ids.join(','))
   let abstracts = new Map<string, string>()
   try { abstracts = parsePubmedAbstracts(await getAllowed(fetchUrl.toString(), [PUBMED_HOST], fetchImpl)) } catch { /* citation remains useful when EFetch is unavailable */ }
-  const staged: StagedItem[] = []
+  const staged: ProviderPaper[] = []
   for (const id of ids) {
     const row = result[id]
     if (!row || typeof row !== 'object') continue
@@ -512,6 +530,7 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
       source?: unknown
       sortpubdate?: unknown
       pubdate?: unknown
+      articleids?: unknown
       elocationid?: unknown
       authors?: unknown
     }
@@ -521,7 +540,10 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
           .filter(Boolean)
           .join(', ')
       : ''
+    const articleDoi = Array.isArray(record.articleids) ? record.articleids.find(entry => entry?.idtype === 'doi') : undefined
+    const doi = normalizeDoi(articleDoi?.value) ?? normalizeDoi(record.elocationid)
     staged.push({
+      ...(!search.reldate ? { pmid: id, doi, authors } : {}),
       id,
       title: firstString(record.title) || `PMID ${id}`,
       url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
@@ -531,22 +553,24 @@ async function runPubmed(search: PubmedSearch, fetchImpl: typeof fetch) {
       abstract: abstracts.get(id) ?? null,
     })
   }
+  if (!staged.length) throw new Error('Missing PubMed citations.')
   return { staged, undated: 0, outsideWindow: 0, titleSkipped: 0 }
 }
 
-async function runEuropePmc(search: EuropePmcSearch, fetchImpl: typeof fetch) {
+async function runEuropePmc(search: Pick<EuropePmcSearch, 'query' | 'retmax'>, fetchImpl: typeof fetch, once = false) {
   const url = new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search')
   // The official sort token is appended to the query expression. Parentheses
   // preserve the researcher's existing AND/OR grouping.
-  url.searchParams.set('query', `(${search.query}) sort_date:y`)
+  url.searchParams.set('query', once ? search.query : `(${search.query}) sort_date:y`)
   url.searchParams.set('format', 'json')
   url.searchParams.set('resultType', 'core')
   url.searchParams.set('pageSize', String(search.retmax))
   const response = JSON.parse(await getAllowed(url.toString(), [EUROPE_PMC_HOST], fetchImpl)) as {
     resultList?: { result?: unknown }
   }
-  const results = Array.isArray(response.resultList?.result) ? response.resultList.result.slice(0, search.retmax) : []
-  const staged: StagedItem[] = []
+  if (!Array.isArray(response.resultList?.result)) throw new Error('Invalid Europe PMC response.')
+  const results = response.resultList.result.slice(0, search.retmax)
+  const staged: ProviderPaper[] = []
   for (const value of results) {
     if (!value || typeof value !== 'object') continue
     const row = value as Record<string, unknown>
@@ -577,6 +601,7 @@ async function runEuropePmc(search: EuropePmcSearch, fetchImpl: typeof fetch) {
     const retainedText = [title, articleUrl, summary, date ?? '', abstract ?? '', 'Europe PMC'].join('\n')
     if (!title || clinicalFindings(decodeForGate(retainedText)).length) continue
     staged.push({
+      ...(once ? { pmid: canonicalPmid || undefined, doi: normalizeDoi(row.doi), authors } : {}),
       id: `${source}:${id}`,
       title,
       url: articleUrl,
@@ -614,7 +639,7 @@ function parsePublicationDate(value: string): string | null {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== normalized ? null : parsed.toISOString()
 }
 
-async function emptyStamp(root: string, base: string): Promise<string> {
+export async function emptyStamp(root: string, base: string): Promise<string> {
   await mkdir(root, { recursive: true })
   for (let suffix = 0; suffix < 100; suffix += 1) {
     const name = suffix === 0 ? base : `${base}-${suffix + 1}`

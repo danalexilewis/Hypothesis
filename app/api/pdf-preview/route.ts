@@ -1,3 +1,4 @@
+import { localReferenceCitation, researchCitation } from '@/src/core/research-citation'
 import { ingestApprovedPdf } from '@/src/core/approved-import'
 import { hypothesisRoot } from '@/src/core/paths'
 import { PdfPreviews } from '@/src/core/preview'
@@ -12,7 +13,7 @@ export const runtime = 'nodejs'
 const previews = new PdfPreviews()
 
 export async function POST(request: Request) {
-  let input: { action?: unknown; path?: unknown; token?: unknown; offset?: unknown; title?: unknown; discovery?: unknown }
+  let input: { action?: unknown; path?: unknown; token?: unknown; offset?: unknown; title?: unknown; discovery?: unknown; researchKey?: unknown; workId?: unknown }
   try {
     input = await request.json()
   } catch {
@@ -32,7 +33,17 @@ export async function POST(request: Request) {
     if (key && !finding) {
       return Response.json({ status: 'error', message: 'This finding is no longer available.' }, { status: 400 })
     }
-    const citation = finding && !finding.url.startsWith('magnet:') ? { url: finding.url, ...(finding.source ? { source: finding.source } : {}), ...(finding.publishedAt ? { publishedAt: finding.publishedAt } : {}) } : undefined
+    const research = researchCitation(input.researchKey)
+    if (input.researchKey !== undefined && (!research || key)) {
+      return Response.json({ status: 'error', message: 'Search again to refresh this article before approval.' }, { status: 400 })
+    }
+    const local = input.workId !== undefined && !key && !research
+      ? await localReferenceCitation(hypothesisRoot(), input.workId)
+      : undefined
+    if (input.workId !== undefined && !local) {
+      return Response.json({ status: 'error', message: 'The cited work changed. Refresh and try again.' }, { status: 400 })
+    }
+    const citation = local ?? research ?? (finding && !finding.url.startsWith('magnet:') ? { url: finding.url, ...(finding.doi && { doi: finding.doi }), ...(finding.pmid && { pmid: finding.pmid }), ...(finding.source ? { source: finding.source } : {}), ...(finding.publishedAt ? { publishedAt: finding.publishedAt } : {}) } : undefined)
     const result = await previews.approve(input.token, bytes => ingestApprovedPdf(hypothesisRoot(), bytes, title || undefined, citation))
     let reviewSaved = true
     if (key && result.status === 'approved' && ['study', 'unchanged'].includes(result.result.decision)) {

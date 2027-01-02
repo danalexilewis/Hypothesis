@@ -1,3 +1,4 @@
+import { ReferenceTrails, type TrailParams } from '@/components/reference-trails'
 import { PageBar, ViewLinks } from '@/components/page-bar'
 import Link from 'next/link'
 import { todoUrl } from '@/src/core/links'
@@ -7,8 +8,35 @@ export const dynamic = 'force-dynamic'
 
 const kinds = ['reference', 'note', 'citation'] as const
 
-export default async function GraphPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const linked = (await searchParams).view === 'linked'
+export default async function GraphPage({ searchParams }: { searchParams: Promise<TrailParams & { view?: string }> }) {
+  const params = await searchParams
+  const linked = params.view === 'linked'
+  const views = (
+    <PageBar actions={<Link href="/handbook#follow-references">How citations work</Link>}>
+      <ViewLinks
+        label="Graph views"
+        links={[
+          ['All', '/graph'],
+          ['Linked only', '/graph?view=linked'],
+          ['References', '/graph?view=references'],
+        ]}
+        current={params.view === 'references' ? '/graph?view=references' : linked ? '/graph?view=linked' : '/graph'}
+      />
+    </PageBar>
+  )
+  if (params.view === 'references')
+    return (
+      <>
+        {views}
+        <main className="wrap narrow">
+          <h1>Citation graph</h1>
+          <ReferenceTrails
+            params={params}
+            ids={typeof params.paper === 'string' && params.paper ? [params.paper] : undefined}
+          />
+        </main>
+      </>
+    )
   const graph = await hypothesisClient().graph({})
   const nodes = graph.isOk() ? graph.value.nodes : []
   const edges = graph.isOk() ? graph.value.edges : []
@@ -28,24 +56,15 @@ export default async function GraphPage({ searchParams }: { searchParams: Promis
   const visible = nodes.filter((node) => !linked || neighbors.has(node.id))
   return (
     <>
-      <PageBar actions={<Link href="/handbook#keep-a-passage">How to link</Link>}>
-        <ViewLinks
-          label="Graph views"
-          links={[
-            ['All', '/graph'],
-            ['Linked only', '/graph?view=linked'],
-          ]}
-          current={linked ? '/graph?view=linked' : '/graph'}
-        />
-      </PageBar>
+      {views}
       <main className="wrap">
         <h1>Citation graph</h1>
         {graph.isErr() ? (
           <p role="alert">Could not load the graph. Reload to try again.</p>
         ) : (
           <p className="page-description">
-            Follow quotes and mentions between <Link href="/references">sources</Link> and{' '}
-            <Link href="/notes">notes</Link>.
+            <Link href="/graph?view=references&filter=missing">Find missing references</Link> or follow quotes and
+            mentions between <Link href="/references">sources</Link> and <Link href="/notes">notes</Link>.
           </p>
         )}
         {graph.isOk() && !visible.length && (

@@ -41,16 +41,24 @@ describe('local MCP transport', () => {
     expect((await post('x'.repeat(1024 * 1024))).status).toBe(413)
   })
 
-  it('exposes only the six read tools and rejects mutation calls', async () => {
+  it('exposes only the eight read tools and rejects mutation calls', async () => {
     const rpc = { jsonrpc: '2.0', id: 1 }
     const tools = await (await post({ ...rpc, method: 'tools/list' })).json()
     expect(tools.result.tools.map((tool: { name: string }) => tool.name))
-      .toEqual(['status', 'search', 'graph', 'projects', 'project', 'reference'])
+      .toEqual(['status', 'search', 'reference', 'referenceSearch', 'referenceLinks', 'graph', 'projects', 'project'])
     for (const name of ['repair', 'ingest', 'createNote', 'saveQuote', 'reindex']) {
       const response = await post({ ...rpc, method: 'tools/call', params: { name } })
       expect((await response.json()).result.isError).toBe(true)
     }
     expect((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
     expect((await (await post(null)).json()).error.code).toBe(-32600)
+  })
+  const call = async (name: string, args: unknown = {}) =>
+    (await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).json()).result
+
+  it('answers a reference graph search on an empty library and explains an unknown work', async () => {
+    expect(JSON.parse((await call('referenceSearch', { q: 'thyroid', missing: true, limit: 5 })).content[0].text))
+      .toEqual({ works: [], total: 0, more: false, skipped: 0 })
+    expect((await call('referenceLinks', { id: 'nothing' })).isError).toBe(true)
   })
 })

@@ -37,13 +37,13 @@ it('exports only cited fields, visible draft text and one readable reference, wi
   const draft = {
     ...sample, id: 'private-entry', highlights: [{ exact }], history: ['Reading log'],
     citations: {
-      ...sample.citations, works: [{ ...work, annotation: 'Private thoughts', unavailable: true },
+      ...sample.citations, works: [{ ...work, annotation: 'Private thoughts', unavailable: true, review: { state: 'checked', questionId: 'private-question' } },
         { title: 'Unrelated work', sourceSha256: sha256('another') }],
       targets: sample.citations.targets.map(t => ({ ...t, privateNote: 'Private thoughts', exact })),
     },
   }
   const copy = createMarkdownCopy(draft)
-  expect(copy).not.toMatch(/private|Reading log|Unrelated work|unavailable/i)
+  expect(copy).not.toMatch(/private|Reading log|Unrelated work|unavailable|questionId|checked/i)
   expect(copy).not.toContain(exact)
   expect(copy).toContain('## References\n\nM. Chen (2025). What pupils remember')
   expect(parseFrontmatter(copy)?.data).toEqual({

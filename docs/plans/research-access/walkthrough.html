@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LiveShip · How should a coding agent handle a failed edit?</title>
+<style>
+*{box-sizing:border-box}body{max-width:790px;margin:auto;color:var(--foreground,#213834);font:16px/1.5 var(--font-sans,system-ui)}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header,footer,small,.source{font-size:13px;color:var(--muted-foreground,#586968)}header,footer{padding:10px 0}header b{font:bold 19px Georgia;color:var(--foreground,#213834)}main{padding:22px 26px;border:1px solid var(--border,#d8dfd8);border-radius:var(--radius,12px);background:var(--card,#fffdf5);min-height:425px}h1,h2{font:normal 30px/1.16 Georgia;margin:10px 0 16px;max-width:36ch}h2{font-size:21px}p{margin:9px 0 15px}b{font-weight:640}.label{font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--primary,#006b61)}aside{background:var(--secondary,#e5efeb);padding:15px 17px;margin:14px 0;border-radius:8px}aside p:last-child{margin-bottom:0}button,a{font:inherit;color:var(--primary,#006b61);cursor:pointer}button{padding:8px 0;background:none;border:none;font-size:14px}button:disabled{opacity:.45;cursor:default}.go{background:var(--primary,#075f54);color:var(--primary-foreground,white);padding:11px 16px;font-weight:600;border-radius:7px}hr{border:none;border-top:1px solid var(--border,#d7dcd5);margin:16px 0}.step{display:flex;gap:5px}.step button{border-bottom:4px solid var(--border,#d7dcd5);width:26px;padding:6px 0}.step button[aria-current=true]{border-color:var(--primary,#006b61)}.bar{flex:1;background:var(--secondary,#dce4df);height:14px;border-radius:3px}.bar i{display:block;height:100%;background:var(--primary,#006b61);border-radius:3px}.data{display:grid;grid-template-columns:115px 1fr 48px;align-items:center;gap:12px;margin:10px 0}.data b{text-align:right}.source{margin-top:14px}main:focus{outline:none}@media(max-width:500px){main{padding:16px}h1{font-size:25px}.step button{width:17px}body{font-size:15px}}
+</style>
+<header><b>LiveShip</b><span>Research notebook　 /　Concept</span></header>
+<main tabindex="-1"></main><footer><button id="prev">← Back</button><div class="step"></div><button id="go" class="go"></button></footer>
+<script>
+const link=(id,page,label)=>'<a rel="noreferrer" target="_blank" href="https://arxiv.org/pdf/'+id+'#page='+page+'">'+label+' ↗</a>'
+const agent=(page,label)=>link('2407.01489',page,label)
+const swe=(page,label)=>link('2405.15793',page,label)
+const pages=[
+['01　Research question','When a coding agent makes a bad edit, what should happen next?',
+'<p>Imagine an agent fixes a bug but introduces a syntax error. Should LiveShip let it keep working, or block the edit and ask it to try again?</p><aside><b>Working hypothesis</b><p>Agents resolve more issues when their tools enforce a recovery protocol than when the same steps appear only in written instructions.</p></aside><p>Look for studies that changed one part of the environment and measured how many issues the agent fixed.</p>','Find relevant studies'],
+['02　Reading list','Which studies help answer this?',
+'<b>Agentless · Xia et al.</b><p>Uses a fixed sequence to locate a fault, repair it and validate the patch. A useful example of a protocol, but many things change at once.</p><hr><b>Evaluating AGENTS.md · Gloaguen et al.</b><p>Repository instructions generally failed to improve task success and raised average inference costs by over 20%. Does enforcing a rule work better?</p><div class="source">'+agent(1,'Agentless')+'　 ·　 '+link('2602.11988',1,'Evaluating AGENTS.md')+'</div>','Follow a lead in Agentless'],
+['03　Agentless　 /　 Reference 101','A missing paper tests the tools themselves',
+'<p>On page 4, the authors discuss a coding agent with a custom interface. Their bibliography points to this paper.</p><aside><b>SWE-agent · Yang et al., 2024</b><p>Agent-Computer Interfaces Enable Automated Software Engineering</p><small>Missing from this example library　 ·　 arXiv 2405.15793</small></aside><p>Look for a comparison using the same agent with one rule switched off.</p><div class="source">'+agent(4,'Where it’s cited')+'　 ·　 '+agent(25,'Bibliography, p. 25')+'</div>','Inspect the open paper'],
+['04　SWE-agent　 /　 Open copy','Is this the paper we need?',
+'<p><b>Yes.</b> The title, authors and arXiv identifier match reference 101. The paper includes an experiment that removes the editor’s error check.</p><aside><b>What to read</b><p>Page 7, Figure 6 and the discussion below it. Look for edits that introduce major errors.</p></aside><p>'+swe(7,'Open the actual PDF at page 7')+'</p><small>Example workflow · Download the PDF and approve the local import. This walkthrough saves nothing.</small>','See the comparison'],
+['05　SWE-agent　 /　 Evidence','Blocking faulty edits helped in this test',
+'<p>Share of SWE-bench Lite issues resolved</p><div class="data">With linting<div class="bar"><i style="width:90%"></i></div><b>18%</b></div><div class="data">Without it<div class="bar"><i style="width:75%;opacity:.55"></i></div><b>15%</b></div><small>Bars start at zero · Scale ends at 20%</small><aside><b>3 percentage points higher</b><p>The editor rejected changes that introduced major errors. This isolates one guardrail. The team did not test LiveShip or compare a whole decision tree against written instructions.</p></aside><div class="source">'+swe(7,'Check the experiment, p. 7')+'　 ·　 '+swe(6,'Baseline, Table 1')+'</div>','Design a LiveShip test'],
+['06　Proposed experiment','Does enforcing the same rule change the outcome?',
+'<p>Give both groups the same issues, model, tools, instructions and budget. Run each issue in both conditions with fresh working copies.</p><aside><b>A　Written protocol</b><p>Ask the agent to lint after editing and repair any new errors.</p><hr><b>B　Enforced protocol</b><p>Run the same check automatically. If it fails, reject the edit and return the error. If it passes, allow tests.</p></aside><p><b>Primary measure</b>　Issues resolved by held-out tests. Also record cost, retries and time per resolved issue.</p><small>Proposed test only · No LiveShip results yet.</small>','Start again']
+]
+let current=0
+function show(i){
+current=i
+const [label,title,body,next]=pages[i]
+document.querySelector('main').innerHTML='<div class="label">'+label+'</div><h1>'+title+'</h1>'+body
+document.querySelector('#prev').disabled=i===0
+document.querySelector('#go').textContent=next+' →'
+document.querySelector('.step').innerHTML=pages.map(([tag],n)=>'<button aria-label="'+tag+'" aria-current="'+(n===i)+'" data-i="'+n+'"></button>').join('')
+}
+document.querySelector('#prev').onclick=()=>show(current-1)
+document.querySelector('#go').onclick=()=>show((current+1)%pages.length)
+document.querySelector('.step').onclick=e=>{if(e.target.dataset.i)show(+e.target.dataset.i)}
+show(0)
+</script></html>

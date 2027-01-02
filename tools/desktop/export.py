@@ -89,6 +89,8 @@ def web_app(app, target):
         "--format=cjs", "--target=node22", "--outfile=" + str(app / "doctor.cjs"))
     run(ROOT / "node_modules/.bin/esbuild", "tools/desktop/scheduler-runner.ts", "--bundle", "--platform=node",
         "--format=cjs", "--target=node22", "--outfile=" + str(app / "scheduler.cjs"))
+    run(ROOT / "node_modules/.bin/esbuild", "src/core/research-pdf.ts", "--bundle", "--platform=node",
+        "--format=cjs", "--target=node22", "--outfile=" + str(app / "research-pdf.cjs"))
     run(ROOT / "node_modules/.bin/esbuild", "src/mcp.ts", "--bundle", "--platform=node",
         "--format=cjs", "--target=node22", "--outfile=" + str(app / "mcp.cjs"))
 
@@ -171,8 +173,12 @@ def build(name):
             "name": "hypothesis", "productName": "Hypothesis", "version": "1.0.0", "main": "main.cjs",
         }))
         shutil.copy2(HERE / "main.cjs", shell)
+        shutil.copy2(HERE / "article-links.cjs", shell)
         shutil.copy2(HERE / "preload.cjs", shell)
         shutil.copy2(HERE / "open-pdf.cjs", shell)
+        (shell / "research").mkdir()
+        for module in ("bridge.cjs", "library-link.cjs", "library-url.cjs", "providers.cjs", "repositories.cjs", "vault.cjs"):
+            shutil.copy2(HERE / "research" / module, shell / "research")
         shutil.copy2(ROOT / "src/core/open-source.cjs", shell)
         run("node", HERE / "package.mjs", shell, OUT, CACHE, ELECTRON, system, arch)
     folder = OUT / ("Hypothesis-" + target)

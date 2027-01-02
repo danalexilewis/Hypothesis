@@ -78,7 +78,7 @@ for name in ['paper','scan','refusal']:
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'library/manifest.json'), 'utf8'))
     const documents = Object.values(manifest.documents)
     assert.equal(documents.length, 1)
-    assert.match(path.basename(documents[0].pdfPath), /^[a-f0-9]{64}\.pdf$/)
+    assert.equal(path.basename(documents[0].pdfPath), `${documents[0].id}.pdf`)
     const refusedBytes = fs.readFileSync(path.join(inbox, 'refusal.pdf'))
     for (const directory of ['library', 'content']) {
       for (const entry of fs.readdirSync(path.join(root, directory), { recursive: true, withFileTypes: true })) {

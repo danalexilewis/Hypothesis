@@ -18,6 +18,23 @@ export function referencesDir(root: string): string {
   return path.join(root, 'content', 'references')
 }
 
+// A PDF study is one folder, and its files carry the folder's name. Older studies are a flat `<id>.md` beside `<id>/figures`.
+export function studyDir(root: string, id: string): string {
+  return path.join(referencesDir(root), id)
+}
+
+export function studyMarkdownPath(root: string, id: string): string {
+  return path.join(studyDir(root, id), `${path.basename(id)}.md`)
+}
+
+export function studyPdfPath(root: string, id: string): string {
+  return path.join(studyDir(root, id), `${path.basename(id)}.pdf`)
+}
+
+export function legacyMarkdownPath(root: string, id: string): string {
+  return `${studyDir(root, id)}.md`
+}
+
 export function notesDir(root: string): string {
   return path.join(root, 'content', 'notes')
 }
@@ -75,7 +92,7 @@ export async function writeJson(file: string, value: unknown, mode?: number): Pr
   await rename(tmp, file)
 }
 
-export async function writeText(file: string, value: string): Promise<void> {
+export async function writeText(file: string, value: string | Buffer): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
   await writeFile(tmp, value)

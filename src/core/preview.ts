@@ -6,13 +6,14 @@ import { parseBbox } from './bbox'
 import { sha256 } from './paths'
 import { LibraryBusyError } from './library-mutation'
 import { titleFromPdfInfo } from './pdfbin'
+import { plausibleTitle } from './title'
 
 /** Tokens and candidate text live only in this process; neither is a receipt. */
 export type PreviewResult =
-  | { status: 'ready'; token: string; title: string | null; abstract: string | null; pages: number }
+  | { status: 'ready'; token: string; title: string | null; abstract: string | null; pages: number; sparsePages: number[] }
   | { status: 'refused' | 'scan' | 'error'; message: string }
 
-type Screen = { status: 'ready'; title: string | null; abstract: string | null; pages: number } | Exclude<PreviewResult, { status: 'ready' }>
+type Screen = { status: 'ready'; title: string | null; abstract: string | null; pages: number; sparsePages: number[] } | Exclude<PreviewResult, { status: 'ready' }>
 type Extractor = (bytes: Buffer) => Promise<{ text: string; info: string; bbox?: string }>
 
 export function runWithInput(command: string, args: string[], bytes: Buffer): Promise<string> {
@@ -53,17 +54,20 @@ export async function screenPdfBytes(bytes: Buffer, extractor: Extractor = extra
   try {
     const { text, info, bbox } = await extractor(bytes)
     const pages = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] ?? 0)
-    const title = titleFromPdfInfo(info)
+    const pdfTitle = titleFromPdfInfo(info)
     const bboxPages = bbox === undefined ? null : parseBbox(bbox)
     if (!pages || (bboxPages && bboxPages.length !== pages)) return { status: 'error', message: 'Unable to screen every page of this PDF.' }
     const gateText = bboxPages ? bboxPages.map((page) => page.words.map((word) => word.text).join(' ')).join('\n') : text
-    const findings = clinicalFindings([title, text, gateText].filter(Boolean).join('\n'))
+    const findings = clinicalFindings([pdfTitle, text, gateText].filter(Boolean).join('\n'))
     const decision = classifyExtract(gateText, pages, findings)
     if (decision === 'refused') return { status: 'refused', message: 'This PDF was refused by the clinical data gate.' }
     if (decision === 'scan') return { status: 'scan', message: 'This PDF has no usable text layer.' }
     // Only expose an explicitly labelled, bounded passage; absent or ambiguous is missing.
     const match = /(?:^|\n)[ \t]*abstract[ \t]*\n([\s\S]{40,5000}?)(?=\n[ \t]*(?:keywords?|introduction|background|1[. ]+introduction)\b|\f)/i.exec(text)
-    return { status: 'ready', title, abstract: match?.[1].trim() ?? null, pages }
+    // The gate reads text only, so name the pages it could not meaningfully read.
+    const sparsePages = (bboxPages ?? []).flatMap((page, index) =>
+      page.words.map((word) => word.text).join('').replace(/[^\p{L}\p{N}]/gu, '').length < 40 ? [index + 1] : [])
+    return { status: 'ready', title: plausibleTitle(pdfTitle), abstract: match?.[1].trim() ?? null, pages, sparsePages }
   } catch {
     return { status: 'error', message: 'Unable to screen this PDF.' }
   }
@@ -97,6 +101,13 @@ export class PdfPreviews {
 
   /** Used server-side to avoid listing the same screened bytes more than once. */
   candidateHash(token: string): string | undefined { return this.pending.get(token)?.hash }
+  /** The exact screened bytes, or null if the preview expired or the file changed. */
+  async screenedBytes(token: string): Promise<Buffer | null> {
+    const entry = this.pending.get(token)
+    if (!entry || entry.expires <= Date.now()) return null
+    const bytes = await readCandidate(entry.path).catch(() => null)
+    return bytes && sha256(bytes) === entry.hash ? bytes : null
+  }
   discard(token: string): void { this.pending.delete(token) }
 
   async preview(path: string): Promise<PreviewResult> {

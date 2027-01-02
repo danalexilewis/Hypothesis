@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 type Preview =
-  | { status: 'ready'; token: string; title: string | null; abstract: string | null; pages: number }
+  | { status: 'ready'; token: string; title: string | null; abstract: string | null; pages: number; sparsePages: number[] }
   | { status: string; message: string }
 
 /** Opt-in retrieval for a selected finding. The caller retains its local-file import option. */
@@ -133,6 +133,12 @@ export function RemotePaper({
           <p>
             {preview.title || 'Title unavailable'} · {preview.pages} pages
           </p>
+          {'sparsePages' in preview && preview.sparsePages.length > 0 && (
+            <p className="banner">
+              Little or no selectable text on {preview.sparsePages.length === 1 ? 'page' : 'pages'}{' '}
+              {preview.sparsePages.join(', ')}. The patient data check cannot read images there. Check before adding.
+            </p>
+          )}
           <h4>Abstract from PDF</h4>
           <p>{preview.abstract || 'No abstract was found in the text layer.'}</p>
           <button type="button" disabled={busy} onClick={() => void approve(preview.token)}>

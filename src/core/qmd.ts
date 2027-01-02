@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { handbookDir, hypothesisRoot, notesDir, referencesDir } from './paths'
+import { handbookDir, hypothesisRoot, notesDir, referencesDir, studyPdfPath } from './paths'
 import type { IndexStatus } from './types'
 
 const exec = promisify(execFile)
@@ -159,11 +159,17 @@ function collectionFrom(file: string, record: Record<string, unknown>): string {
   return 'library'
 }
 
+// A study folder holds `<name>/<name>.md` beside its PDF. Without the PDF, both parts belong to an older study's id.
+function studyId(relative: string): string {
+  const folder = /^((?:.*\/)?([^/]+))\/\2$/.exec(relative)?.[1]
+  return folder && existsSync(studyPdfPath(hypothesisRoot(), folder)) ? folder : relative
+}
+
 function hrefFor(collection: string, file: string, title: string): string {
   const base = file.split('/').pop()?.replace(/\.(md|mdx)$/, '') ?? title
   if (collection === 'references') {
-    const match = /(?:^|\/)references\/(.+)\.md$/.exec(file)
-    return `/references/${match?.[1] ?? base}`
+    const id = /(?:^|\/)references\/(.+)\.md$/.exec(file)?.[1]
+    return `/references/${id ? studyId(id) : base}`
   }
   if (collection === 'handbook') return base === 'index' ? '/handbook' : `/handbook/${base}`
   if (collection === 'notes') return `/notes/${base}`

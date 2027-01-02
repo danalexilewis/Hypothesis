@@ -69,7 +69,7 @@ try {
       assert(page.text.trim(), `${item.file} empty page ${page.number}`)
       assert(pageText(parsed.body, page.number) === page.text.trim(), `${item.file} dropped text on page ${page.number}`)
       for (const match of page.text.matchAll(/!\[\]\((figures\/p\d+-\d+\.png)\)/g)) {
-        const png = await readFile(path.join(doc.markdownPath.slice(0, -3), match[1]))
+        const png = await readFile(path.join(path.dirname(doc.markdownPath), match[1]))
         assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
         pngPaths.push(match[1])
       }
@@ -83,7 +83,7 @@ try {
       assert(!pageText(parsed.body, 5)?.includes(quote), 'quote must retain its page reference')
       assert(page6.includes('Fig 2. Reconstruction of set points.'), 'page 6 figure caption')
       assert(page6.includes('![](figures/p6-2.png)'), 'page 6 plotted figure reference')
-      const figure = await readFile(path.join(doc.markdownPath.slice(0, -3), 'figures/p6-2.png'))
+      const figure = await readFile(path.join(path.dirname(doc.markdownPath), 'figures/p6-2.png'))
       assert(figure.readUInt32BE(16) > 100 && figure.readUInt32BE(20) > 100, 'figure has meaningful dimensions')
     }
     const score = scorePaper({ file: item.file, pages, poppler, title: doc.title, pngPaths })
@@ -114,12 +114,13 @@ try {
   const qmdReady = await qmdRun(['--version']).then(() => true, () => false)
   if (!qmdReady) console.log('SKIP isolated QMD search: QMD is unavailable')
   if (qmdReady) {
-    const homeostasis = Object.values(manifest.documents).find(doc => doc.pdfPath.endsWith('plos-homeostasis-2017.pdf'))
+    const homeostasis = Object.values(manifest.documents).find(doc => doc.importedFrom?.endsWith('plos-homeostasis-2017.pdf'))
     assert(homeostasis, 'homeostasis fixture was imported')
-    await qmdRun(['collection', 'add', path.dirname(homeostasis.markdownPath), '--name', 'references', '--mask', '**/*.md'])
+    await qmdRun(['collection', 'add', path.dirname(path.dirname(homeostasis.markdownPath)), '--name', 'references', '--mask', '**/*.md'])
+    console.log('Names: ' + Object.values(manifest.documents).map(doc => doc.id).join('\n       '))
     await qmdRun(['update'])
     const search = await qmdRun(['search', 'homeostatic modelling thyrotropin thyroxine', '--json', '-n', '20'])
-    assert(search.stdout.includes('plos-homeostasis-2017'), 'isolated QMD search finds the imported article')
+    assert(search.stdout.includes(homeostasis.id), 'isolated QMD search finds the imported article')
     console.log('Isolated QMD lexical search found the imported article')
   }
 } finally {

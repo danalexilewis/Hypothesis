@@ -2,6 +2,7 @@ import path from 'node:path'
 import { withLibraryMutation } from './library-mutation'
 import { existsSync } from 'node:fs'
 import { RECOGNIZER_VERSION } from './gate'
+import { referencesDir } from './paths'
 import { importPdf, listPdfs } from './import'
 import { qmdAvailable, qmdUpdate } from './qmd'
 import {
@@ -25,7 +26,9 @@ export async function ingestPath(root: string, target: string, now = new Date().
 async function ingestPathLocked(root: string, target: string, now: string): Promise<Receipt[]> {
   const manifest = await loadManifest(root)
   const failures = await loadFailures(root)
-  const { root: scanRoot, files } = await listPdfs(target)
+  const { root: scanRoot, files: found } = await listPdfs(target)
+  // The library's own copies are already imported.
+  const files = found.filter((file) => !file.startsWith(path.resolve(referencesDir(root)) + path.sep))
   if (files.length === 0) {
     const receipt: Receipt = {
       at: now,
@@ -50,7 +53,7 @@ async function ingestPathLocked(root: string, target: string, now: string): Prom
     if (result.document) {
       manifest.documents[result.document.id] = result.document
       wrote = wrote || result.wrote
-      const nextFailures = failures.filter((failure) => failure.pdfPath !== result.document?.pdfPath)
+      const nextFailures = failures.filter((failure) => failure.pdfPath !== path.resolve(file) && failure.pdfPath !== result.document?.pdfPath)
       failures.length = 0
       failures.push(...nextFailures)
     }

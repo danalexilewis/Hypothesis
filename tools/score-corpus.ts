@@ -26,7 +26,7 @@ async function main(): Promise<void> {
       number: i + 1, text: page.words.map(word => word.text).join(' '),
     }))
     const pages = renderLayout(layout, poppler.length)
-    const title = studyTitle({ layout, pdfTitle, pages, fileName: `${stem}.pdf` })
+    const title = studyTitle({ layout, pdfTitle, fileName: `${stem}.pdf` })
     const pngPaths = await pngs(path.join(dir, stem))
     const scored = scorePaper({ file: `${stem}.pdf`, pages, poppler, title, pngPaths })
     for (const row of scored.rows) rows.set(row.id, row)

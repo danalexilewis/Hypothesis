@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { studyDocument } from './document'
 import { parseFrontmatter } from './frontmatter'
 import { ensureIndex } from './library'
-import { sha256 } from './paths'
+import { sha256, studyPdfPath } from './paths'
 import { minimalPdf } from './pdf-fixture'
 import { qmdUpdate } from './qmd'
 import { changeAccess } from './reference-access'
@@ -88,7 +88,7 @@ it('detects changed bytes between screening and approval', async () => {
   let retained: Buffer
   const papers = new RemotePapers(fetch, async input => {
     retained = input
-    return { status: 'ready', title: null, abstract: null, pages: 1 }
+    return { status: 'ready', title: null, abstract: null, pages: 1, sparsePages: [] }
   })
   const preview = await papers.previewBytes(bytes, undefined)
   if (preview.status !== 'ready') throw Error('Expected preview')
@@ -117,8 +117,9 @@ it('imports one copy, preserves the work, projects legacy sharing fields and ret
   expect((await ensureIndex(root)).status.ok).toBe(true)
   expect(qmdUpdate).toHaveBeenCalledTimes(2)
   expect(await approve()).toMatchObject({ id: first.id, decision: 'unchanged' })
-  expect(await readdir(path.join(root, 'Papers'))).toEqual([sha256(bytes) + '.pdf'])
   const doc = (await loadManifest(root)).documents[first.id]
+  expect(doc.pdfPath).toBe(studyPdfPath(root, first.id))
+  expect(sha256(await readFile(doc.pdfPath))).toBe(sha256(bytes))
   const raw = await readFile(doc.markdownPath, 'utf8')
   const url = 'https://doi.org/' + doi
   const otherVersion = await handle({ action: 'preview', bytes, copy: { ...copy, version: 'submitted' } })

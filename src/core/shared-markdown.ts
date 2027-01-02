@@ -7,7 +7,7 @@ import { validateCitation } from './import'
 import { reindex } from './library'
 import { withLibraryMutation } from './library-mutation'
 import { readNote, saveNote } from './notes'
-import { notesDir, referencesDir, sha256 } from './paths'
+import { legacyMarkdownPath, notesDir, referencesDir, sha256, studyMarkdownPath } from './paths'
 import { hasSensitiveContent } from './share-safety'
 import { isUnpagedSource, SHARED_SOURCE_LEAD, unpagedSourceText } from './source-text'
 import { loadManifest, saveManifest } from './store'
@@ -129,8 +129,8 @@ export async function prepareSharedMarkdown(root: string, kind: 'paper' | 'note'
   }
   const doc = (await loadManifest(root)).documents[id]
   if (!doc || doc.id !== id || !/^[a-f0-9]{64}$/.test(doc.sourceSha256)) throw new Error('Select an imported paper to share.')
-  const file = path.join(referencesDir(root), `${id}.md`)
-  if (path.resolve(doc.markdownPath) !== path.resolve(file)) throw unsafe()
+  const file = path.resolve(doc.markdownPath)
+  if (![studyMarkdownPath(root, id), legacyMarkdownPath(root, id)].some(expected => path.resolve(expected) === file)) throw unsafe()
   const raw = new TextDecoder('utf-8', { fatal: true }).decode(await boundedSelectedFile(referencesDir(root), file))
   assertSafe(raw)
   const parsed = parseFrontmatter(raw)

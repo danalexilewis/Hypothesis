@@ -65,7 +65,7 @@ async function test() {
     }
     assert((await rpc('initialize')).capabilities.tools)
     const names = (await rpc('tools/list')).tools.map(tool => tool.name)
-    assert.deepEqual(names, ['status', 'search', 'reference', 'referenceSearch', 'referenceLinks', 'graph', 'projects', 'project'])
+    assert.deepEqual(names, ['status', 'search', 'reference', 'referenceSearch', 'referenceLinks', 'graph', 'projects', 'project', 'suggestAbstracts', 'lookAtScreen', 'usePointer', 'putPointerAway'])
     assert((await rpc('tools/call', { name: 'ingest' })).isError)
     const result = await rpc('tools/call', { name: 'search', arguments: { q: 'thyroid' } })
     assert(!result.isError, 'MCP search failed')

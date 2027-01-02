@@ -4,6 +4,7 @@ import { PageBar, ViewSwitch } from './page-bar'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import styles from './sharing-workspace.module.css'
+import { DeviceAccess } from './device-access'
 import { SharingPeer } from './sharing-peer'
 import { TorrentMarkdown } from './torrent-markdown'
 
@@ -56,6 +57,7 @@ export function SharingWorkspace({ items }: { items: Item[] }) {
     <main className={receiving ? 'wrap narrow' : 'wrap'}>
     <div className={styles.workspace}>
     <h1>Sharing</h1>
+    <DeviceAccess />
     {receiving && shares.length > 0 && <p role="status">{shares.length} active public {shares.length === 1 ? 'share' : 'shares'}. <button type="button" className="action" onClick={() => setView('Send')}>Manage shares</button></p>}
     <div hidden={!receiving}>
     <TorrentMarkdown key={finding?.key ?? 'manual'} finding={finding} />

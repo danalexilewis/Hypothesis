@@ -9,6 +9,17 @@ contextBridge.exposeInMainWorld('hypothesisDesktop', {
   openPdf: id => ipcRenderer.invoke('hypothesis:open-pdf', id),
   openSource: id => ipcRenderer.invoke('hypothesis:open-source', id),
   mcpStatus: () => ipcRenderer.invoke('hypothesis:mcp-status'),
+  // The handler shows a pointer. It is given words, never anything to run.
+  onPointer: handler => {
+    ipcRenderer.removeAllListeners('hypothesis:pointer')
+    ipcRenderer.on('hypothesis:pointer', async (_event, id, name, input) => {
+      let answer
+      try { answer = { ok: true, result: await handler(name, input) } }
+      catch (error) { answer = { ok: false, message: error?.message || 'The pointer is unavailable.' } }
+      ipcRenderer.send('hypothesis:pointer-done', id, answer)
+    })
+  },
+  devices: (action, enabled) => ipcRenderer.invoke('hypothesis:devices', action, enabled),
   setMcp: enabled => ipcRenderer.invoke('hypothesis:mcp-set', enabled),
 })
 

@@ -3,9 +3,9 @@ title: How the library is built
 description: Local source import, search and the files they share.
 ---
 
-The page, the `hypothesis` command, and the agent tools call the same handlers. The page and the command can import and save. The agent tools on the network can only read.
+The page, the `hypothesis` command, and the agent tools call the same handlers. The page and the command can import and save. Agent tools can only read and suggest abstracts for you to review. Your [other devices](/handbook/sharing) can read, write notes, highlight, tick off to-dos and save links.
 
-The desktop app includes PDF conversion, qmd and a read-only MCP service. Choose **Import sources** to preview a published PDF or a local Markdown, plain text or modern Word document and approve it for import. Settings lets you select the downloads folder shown for review; its default is the library’s Papers folder. **Library → Open Markdown Folder** takes you to the studies, notes and projects. Back up the whole Hypothesis Library folder. The app keeps its search index and credentials separately in its profile.
+The desktop app includes PDF conversion, qmd and a local [MCP service for agents](/handbook/agents). Choose **Import sources** to preview a published PDF or a local Markdown, plain text or modern Word document and approve it for import. Settings lets you select the downloads folder shown for review; its default is the library’s Papers folder. **Library → Open Markdown Folder** takes you to the studies, notes and projects. Back up the whole Hypothesis Library folder. The app keeps its search index and credentials separately in its profile.
 
 For native installations, `hypothesis serve` listens on `127.0.0.1`:
 
@@ -13,7 +13,7 @@ For native installations, `hypothesis serve` listens on `127.0.0.1`:
 - port 3311 is the Next app
 - port 8787 is the MCP server
 
-With the optional publication flag, Tailscale serves the path `/hypothesis` and strips that prefix. The app expects the prefix, so the door on 3310 puts it back. A request for `/mcp` is sent to 8787 instead. The bearer key for that server is `library/mcp-token`.
+With the optional publication flag, Tailscale serves the path `/hypothesis` and strips that prefix. The app expects the prefix, so the door on 3310 puts it back. A request for `/mcp` is sent to 8787 instead. That server answers only to a localhost address, so agents must run on this computer. Its bearer key is `library/mcp-token`.
 
 Studies, the handbook and notes are markdown under `content/`; older project files remain there for recovery. Import receipts and the graph are under `library/`. QMD indexes studies, handbook and notes. The name of that index is `hypothesis`. Cmd-K and the search box use it. Ctrl-Shift-K or Cmd-Shift-K searches the current Notebook, Sources or Help section.
 
@@ -24,6 +24,14 @@ Existing projects remain in their folders with `project.mdx` and `quotes.json`. 
 Drafts use Markdown links and a `hypothesisCitations` record in the note header. Each link identifies a whole source or a passage. Changing the visible label leaves the destination intact. For passages, Hypothesis checks the source fingerprint, position, length and fingerprint of the exact words. Only PDF sources use visible page numbers.
 
 **Save Markdown copy** builds a new file from the draft and its active citations. The copy contains the visible references and enough information to check a matching source offline. It excludes private annotations, notebook links and saved quote collections. The receiving library screens and previews the file before approval and keeps the original bytes.
+
+The [References view](/graph?view=references) derives counts from approved local text. Its cache can be rebuilt. Keep `library/reference-matches.json` in backups to preserve manual matches. Changing either source invalidates a library match. Confirmed Crossref DOIs share this private file. Each decision applies only to the original entry and citing source version.
+
+Back up `library/reference-reviews.json` alongside the matches. It contains private review decisions and one undo step per work and question. It stays outside QMD, exported Markdown and the graph cache. Removing the graph cache preserves these decisions. A changed or missing original invalidates a check.
+
+The [retry list](/graph?view=references&filter=retry) stores only work identifiers and save times in `library/reference-access.json`. Include this file in library backups. Review decisions remain independent. The optional university homepage stays in the desktop or browser profile. Opening it sends no citation, and sign-in stays in your browser.
+
+**Find new papers** sends the terms you submit to the selected providers. The app keeps citation details for approval in memory for up to 15 minutes. Only an approved source enters the local index.
 
 Saved searches edits queries in `watch/registry.json`; Settings controls their schedule. On macOS, optional background searching checks while you are signed in, including when the app is closed. It does not wake the computer; missed weeks are combined into one run after wake or sign-in. Desktop background scheduling is currently macOS only. Runs write `ingestion/<timestamp>/` and update `ingestion/latest.json`. Unseen findings from earlier successful runs remain visible, with duplicate URLs combined. These records are not studies until a PDF is approved and imported.
 

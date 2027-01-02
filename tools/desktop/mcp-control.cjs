@@ -2,7 +2,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 
 // The renderer never sees the token. All lifecycle operations are serialized here.
-function mcpControl(startMcp, root, state, port = 8787) {
+function mcpControl(startMcp, root, state, port = 8787, pointer) {
   const preference = path.join(state, 'mcp-enabled.json')
   let server, enabled = true, error = '', queue = Promise.resolve()
   const serial = fn => {
@@ -13,7 +13,7 @@ function mcpControl(startMcp, root, state, port = 8787) {
   async function start() {
     if (server?.listening) return
     try {
-      server = await startMcp(root, port)
+      server = await startMcp(root, port, pointer)
       error = ''
       server.on('error', () => { error = 'The agent service stopped unexpectedly.' })
     } catch (cause) {
@@ -55,4 +55,27 @@ function mcpControl(startMcp, root, state, port = 8787) {
   }
   return { init: () => serial(init), status: () => serial(status), set: value => serial(() => set(value)) }
 }
-module.exports = { mcpControl }
+
+// Runs in the backend child. Electron's main process passes the request to the window.
+// Shorter than the minute an agent usually waits; the window gives up sooner still.
+function windowPointer(child = process, patience = 55_000) {
+  const waiting = new Map()
+  let last = 0
+  child.on('message', message => {
+    if (message?.kind === 'pointer-result') waiting.get(message.id)?.(message.answer)
+  })
+  return (name, input) => new Promise(resolve => {
+    const id = ++last
+    const finish = answer => {
+      clearTimeout(timer)
+      waiting.delete(id)
+      resolve(answer)
+    }
+    const timer = setTimeout(() => finish({ ok: false, message: 'The Hypothesis window did not answer. Look at the screen, then try again.' }), patience)
+    waiting.set(id, finish)
+    child.send({ kind: 'pointer', id, name, input }, error => {
+      if (error) finish({ ok: false, message: 'The Hypothesis window is unavailable.' })
+    })
+  })
+}
+module.exports = { mcpControl, windowPointer }

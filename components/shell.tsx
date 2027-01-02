@@ -8,6 +8,7 @@ import { Commander } from './commander'
 import { Book, Icon } from './icon'
 import { MenuButton } from './page-bar'
 import { handbookTopics } from '@/lib/handbook-topics'
+import { AgentPointer } from './agent-pointer'
 import { McpIndicator } from './mcp-indicator'
 import { peerSharingEnabled } from '@/src/core/sharing-availability'
 
@@ -45,7 +46,7 @@ const tour = [
   ],
   [
     'Find and connect',
-    'Search the library from the sidebar or use Ctrl/⌘ K. Connect an agent from Help to use the local, read-only MCP service.',
+    'Search the library from the sidebar or use Ctrl/⌘ K. Connect an agent from Help to let it search, suggest abstracts for review and show you around.',
   ],
 ] as const
 
@@ -194,7 +195,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       ref={help ? helpLink : undefined}
                       href={help && inHelp ? path : href}
                       aria-current={active ? 'page' : undefined}
-                      className={href === '/searches' || href === '/settings' ? 'nav-break' : undefined}
+                      className={[(href === '/searches' || href === '/settings') && 'nav-break', ['/searches', '/import', '/sharing', '/settings'].includes(href) && 'desk-only'].filter(Boolean).join(' ') || undefined}
                       onNavigate={(event) => {
                         if (help && inHelp) {
                           event.preventDefault()
@@ -307,6 +308,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <Walkthrough open={walkthrough} onClose={closeTour} />
+      <AgentPointer />
     </>
   )
 }

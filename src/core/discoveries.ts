@@ -4,7 +4,7 @@ import { clinicalFindings } from './gate'
 import { readJson, sha256, writeJson } from './paths'
 import { normalizeDoi, canonicalMagnet, decodeForGate, ingestionDir, readLatestRun, safeFeedUrl, sanitizeTorrentFinding, type StagedItem, type SearchReport } from './watch'
 
-export type Discovery = StagedItem & { key: string; search: string; kind: 'pubmed' | 'europepmc' | 'feed' | 'link'; foundAt: string }
+export type Discovery = StagedItem & { key: string; search: string; kind: 'pubmed' | 'europepmc' | 'feed' | 'agent' | 'link'; foundAt: string }
 type Decision = { rejected?: boolean; deferredAt?: number; title?: string; url?: string }
 type State = { decisions: Record<string, Decision> }
 const statePath = (root: string) => path.join(ingestionDir(root), 'review.json')
@@ -78,7 +78,7 @@ async function readRun(folder: string): Promise<Discovery[]> {
   if (typeof run.startedAt !== 'string' || clinicalFindings(run.startedAt).length || !Array.isArray(run.searches)) return []
   const items: Discovery[] = []
   for (const search of run.searches) {
-    if (!search || !search.ok || !['feed', 'pubmed', 'europepmc', 'link'].includes(search.kind) || typeof search.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(search.id)) continue
+    if (!search || !search.ok || !['feed', 'pubmed', 'europepmc', 'agent', 'link'].includes(search.kind) || typeof search.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(search.id)) continue
     let staged: { items?: StagedItem[] }
     try {
       const text = await readStable(path.join(folder, search.id, 'items.json'))

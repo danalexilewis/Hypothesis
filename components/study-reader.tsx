@@ -33,8 +33,8 @@ type ReaderProps = {
   updatedAt?: string
   quote: { page: number; exact: string } | null
   project?: string
-  searchMatch?: Selection
   query?: string
+  searchMatch?: Selection
 }
 
 export function StudyReader({
@@ -139,7 +139,7 @@ export function StudyReader({
   }
 
   const list = (
-    <div className="highlight-list">
+    <div className="highlight-list" data-private>
       {!highlights.length && (
         <p>Select words in the study, then right-click and choose Highlight. You can also press Alt + H.</p>
       )}
@@ -203,7 +203,7 @@ export function StudyReader({
                     <div key={start} className="source-row">
                       <SourceBlock block={block} highlights={hits} active={active} match={match} onOpen={annotate} />
                       {here.length > 0 && !aside && view === 'margin' && (
-                        <aside className="passage-margin" aria-label="Passage annotations">
+                        <aside className="passage-margin" data-private aria-label="Passage annotations">
                           {here.map(item => (
                             <div key={passageKey(item)}>
                               {item.annotation && <button type="button" onClick={() => annotate(item)}>{item.annotation}</button>}
@@ -223,7 +223,7 @@ export function StudyReader({
           onSelect={value => { setSelection(value); setError(''); setStatus('') }}
           onHighlight={p => void save(p)} onError={setError} />
         {aside ? (
-          <aside className="margin-note saver selecting" aria-label={editing ? 'Edit highlight' : 'Selected passage'}>
+          <aside className="margin-note saver selecting" data-private aria-label={editing ? 'Edit highlight' : 'Selected passage'}>
             {editing ? (
               <>
                 <h2>{location(editing)}</h2>
@@ -245,11 +245,12 @@ export function StudyReader({
                   <button type="button" className="action" disabled={busy}
                     onClick={() => void save(editing, { previous: editing.annotation, annotation: null })}>Remove highlight</button>}
               </>
-            ) : selection && (
+            ) : selection && (<>
+              <button type="button" className="touch-only highlight-touch" disabled={busy} onClick={() => void save(selection)}>Highlight</button>
               <QuoteSaver key={passageKey(selection)} referenceId={referenceId} sourceSha256={sourceSha256}
                 unpaged={unpaged} notes={notes} selection={selection} clear={clearSelection}
                 busy={busy} setBusy={setBusy} />
-            )}
+            </>)}
             {error && <p role="alert">{error}{!editing && <button className="action" onClick={clearSelection}>Dismiss</button>}</p>}
           </aside>
         ) : view === 'panel' ? (
@@ -257,7 +258,7 @@ export function StudyReader({
         ) : !highlights.some(h => h.annotation || h.notes.length) && (
           <aside className="reader-hint">
             {quote && project ? <p>The marked text matches the quote in {project}.</p>
-              : <p>Select words and right-click to highlight, or press <kbd>Alt + H</kbd>. Click a highlight to add a private annotation.</p>}
+              : <><p className="touch-only">Select words, then choose Highlight. Tap a highlight to add a private annotation.</p><p className="mouse-only">Select words and right-click to highlight, or press <kbd>Alt + H</kbd>. Click a highlight to add a private annotation.</p></>}
           </aside>
         )}
       </div>

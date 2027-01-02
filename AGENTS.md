@@ -8,7 +8,9 @@ PDF study markdown is an assembly of the PDF text layer. For other approved loca
 
 `hypothesis repair` is the only path that calls a model, and only for a scan that already failed extraction.
 
-MCP and other network tools are read-only. The app's optional sharing feature may send a paper or note only after the researcher selects it and chooses a public audience or specific recipients. Sharing starts only when requested and can be stopped. Never share patient data, refused PDFs, credentials, or unrelated files. Incoming PDFs must pass the complete clinical gate and receive approval before library storage or indexing. Ingest, repair, and saving quotes stay on this machine.
+MCP and other network tools cannot change the library. Agents may search and read, and may suggest published abstracts through MCP. A suggestion passes the clinical gate and waits in Findings, outside the library and the index, until the researcher reviews it. The agent pointer may point, speak and open pages. It must never press a button, type or submit anything. The app's optional sharing feature may send a paper or note only after the researcher selects it and chooses a public audience or specific recipients. Sharing starts only when requested and can be stopped. Never share patient data, refused PDFs, credentials, or unrelated files. Incoming PDFs must pass the complete clinical gate and receive approval before library storage or indexing. Ingest, repair, and review decisions stay on this machine.
+
+The desktop app's optional device access lets the researcher use this library from their own devices through Tailscale Serve. It is off until they turn it on, admits only the Tailscale login that owns this computer, and allows reading, notes, quotes, highlights, to-dos and links saved for review. Keep other changes, MCP and Funnel out of it.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

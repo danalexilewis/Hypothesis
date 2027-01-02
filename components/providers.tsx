@@ -10,6 +10,8 @@ export function useTheme() { return useContext(ThemeContext) }
 export function Providers({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('system')
   useEffect(() => {
+    // Opened from another device through Tailscale. tools/desktop/devices.cjs enforces what that allows.
+    document.documentElement.toggleAttribute('data-remote', window.location.hostname.endsWith('.ts.net'))
     try {
       const stored = localStorage.getItem('hypothesis-theme')
       if (stored === 'light' || stored === 'dark' || stored === 'system') setThemeState(stored)

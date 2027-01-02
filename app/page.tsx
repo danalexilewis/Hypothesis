@@ -96,7 +96,7 @@ export default async function Library({
           <Icon name="right" />
         </button>
       </LibrarySearchForm>
-      <div key={'online ' + q}>
+      <div className="desk-only" key={'online ' + q}>
         <ResearchSearch query={q} />
       </div>
     </>

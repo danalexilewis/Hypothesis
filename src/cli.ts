@@ -172,7 +172,7 @@ async function publish(prefix: string, proxyPort: number) {
     await exec('tailscale', ['serve', '--bg', '--set-path', prefix, '--yes', `http://127.0.0.1:${proxyPort}`])
     await exec('works', ['publish', 'served', 'Hypothesis', publicUrl])
     console.log(`Bookmark ${publicUrl}`)
-    console.log('MCP is POST that host plus /mcp. The bearer key is library/mcp-token.')
+    console.log('Agents connect from this computer only.')
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     console.error('The local server is up. Tailscale or Works was not updated.')
